@@ -9,6 +9,7 @@ export * from './MarqueeLayer.tsx';
 export * from './panels/FragmentPanel.tsx';
 export * from './panels/inspector/index.tsx';
 export * from './panels/SlideStrip.tsx';
+export * from './presence/index.ts';
 export * from './StageView.tsx';
 export * from './Toolbar.tsx';
 export * from './TransformLayer.tsx';

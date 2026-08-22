@@ -1,5 +1,6 @@
 import type { Deck } from '@openslides/schema';
 import type { DeckOp } from '../ops.ts';
+import type { PresencePort } from './presence.ts';
 
 /**
  * The document-state port.
@@ -40,6 +41,12 @@ export interface DeckStore {
   redo(): void;
   canUndo(): boolean;
   canRedo(): boolean;
+
+  /**
+   * Who else is editing, when the store is connected to anything. Null for a
+   * single-player store, which is a perfectly valid store.
+   */
+  readonly presence?: PresencePort | null;
 
   /** Release subscriptions, persistence and network resources. */
   destroy(): void;

@@ -1,4 +1,4 @@
-import type { DeckStore } from '@openslides/core';
+import type { DeckStore, PeerUser } from '@openslides/core';
 import { mountDeckStyles } from '@openslides/render';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Canvas, type CanvasProps } from './Canvas.tsx';
@@ -7,6 +7,7 @@ import { EditorProvider, useCommandContext, useDeck, useEditor, useUI } from './
 import type { ElementViewRegistry } from './elements/index.tsx';
 import { useHotkeys } from './hotkeys.ts';
 import { Inspector } from './panels/inspector/index.tsx';
+import { usePublishPresence } from './presence/usePresence.ts';
 import { SlideStrip } from './panels/SlideStrip.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { createUIStore } from './ui-state.ts';
@@ -24,6 +25,12 @@ export interface DeckEditorProps {
   store: DeckStore;
   /** Slide to open on. Defaults to the first slide in the document. */
   initialSlideId?: string;
+  /**
+   * Who this client is, for presence. The editor does not invent an identity:
+   * the host owns it, because the host is what will have accounts. Omitted, the
+   * editor still runs — it simply publishes nothing about itself.
+   */
+  user?: PeerUser | null;
   elementViews?: ElementViewRegistry;
   /** Chrome rendered above the canvas. Defaults to the built-in toolbar. */
   toolbar?: ReactNode;
@@ -37,6 +44,7 @@ export interface DeckEditorProps {
 export function DeckEditor({
   store,
   initialSlideId,
+  user = null,
   elementViews,
   toolbar,
   slidePanel,
@@ -59,6 +67,7 @@ export function DeckEditor({
       <div className={`os-editor${className ? ` ${className}` : ''}`}>
         <SlideBootstrap />
         <EditorHotkeys />
+        <PresencePublisher user={user} />
         {toolbar === undefined ? <Toolbar /> : toolbar}
         <EditorBody
           elementViews={elementViews}
@@ -106,6 +115,16 @@ function SlideBootstrap() {
     if (!exists && deck.slides[0]) ui.getState().setCurrentSlide(deck.slides[0].id);
   }, [deck.slides, currentSlideId, ui]);
 
+  return null;
+}
+
+/**
+ * Announces this client to its peers. A component rather than a call inside
+ * `DeckEditor` so that publishing re-runs on selection changes without
+ * re-rendering the whole editor.
+ */
+function PresencePublisher({ user }: { user: PeerUser | null }) {
+  usePublishPresence(user);
   return null;
 }
 

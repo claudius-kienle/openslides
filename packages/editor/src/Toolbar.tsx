@@ -20,6 +20,7 @@ import { getCommand, insertElement, runCommand, type CommandId } from './command
 import { useCommandContext, useDeck, useEditor, useUI } from './context.tsx';
 import { formatShortcut } from './hotkeys.ts';
 import { ELEMENT_LABELS, INSERTABLE_TYPES } from './panels/inspector/registry.tsx';
+import { Avatars } from './presence/Avatars.tsx';
 
 const TYPE_ICONS: Record<ElementType, typeof Type> = {
   text: Type,
@@ -110,6 +111,8 @@ export function Toolbar() {
       </div>
 
       <div className="os-toolbar__spacer" />
+
+      <Avatars />
 
       <div className="os-toolbar__group">
         <span className="os-toolbar__label">{Math.round(zoom * 100)}%</span>

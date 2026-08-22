@@ -29,7 +29,13 @@
     "@tiptap/react": "^3.6.0",
     "@tiptap/starter-kit": "^3.6.0",
     "@tiptap/pm": "^3.6.0",
-    "@tiptap/extension-text-align": "^3.6.0"
+    "@tiptap/extension-text-align": "^3.6.0",
+    "@openslides/richtext": "workspace:*",
+    "@tiptap/extension-collaboration": "^3.30.2",
+    "y-prosemirror": "^1.3.7",
+    "yjs": "^13.6.27",
+    "@tiptap/y-tiptap": "^3.0.9",
+    "perfect-cursors": "^1.0.5"
   },
   "peerDependencies": {
     "react": "^18.3.0 || ^19.0.0",

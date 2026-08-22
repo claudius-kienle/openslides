@@ -100,6 +100,32 @@ test('types into a text box and the document keeps it', async ({ page }) => {
   await expect(page.locator('.os-slides__item').first()).toContainText('Hello openslides');
 });
 
+/**
+ * The debt round 2 took on, now paid: while a text box was focused TipTap owned
+ * undo, so the document saw a whole editing session as one opaque step and undo
+ * from outside the box could not reach it. With the ProseMirror binding there is
+ * one `Y.UndoManager` for the whole document, and typing is an undo step in it
+ * like any other edit.
+ */
+test('undo reaches typing done inside a text box', async ({ page }) => {
+  await openEmptyEditor(page);
+  const id = await insert(page, 'Text');
+
+  await page.locator(EL(id)).dblclick();
+  await expect(page.locator('.os-canvas .ProseMirror')).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('Undo me');
+  await page.keyboard.press('Escape');
+  await expect(page.locator(EL(id))).toContainText('Undo me');
+
+  // One click, from outside the box, on the document's own undo.
+  await page.locator('.os-toolbar button[title^="Undo"]').click();
+
+  await expect(page.locator(EL(id))).not.toContainText('Undo me');
+  // The element itself survives: undo took back the typing, not the insertion.
+  await expect(page.locator(EL(id))).toHaveCount(1);
+});
+
 test('edits geometry through the inspector', async ({ page }) => {
   await openEmptyEditor(page);
   const id = await insert(page, 'Shape');

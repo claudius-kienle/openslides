@@ -1,3 +1,4 @@
+import { htmlToFragment } from '@openslides/richtext';
 import type { Background, Deck, Element, Fragment, Slide, Style } from '@openslides/schema';
 import * as Y from 'yjs';
 
@@ -18,6 +19,12 @@ import * as Y from 'yjs';
 
 export const META_KEY = 'meta';
 export const SLIDES_KEY = 'slides';
+/**
+ * Rich text lives in a `Y.XmlFragment` under this key rather than as an `html`
+ * string, so two people typing in the same box merge per character. The plain
+ * JSON view still exposes `html` — it is derived on read, in `snapshot.ts`.
+ */
+export const TEXT_CONTENT_KEY = 'content';
 
 export type YSlide = Y.Map<unknown>;
 export type YElement = Y.Map<unknown>;
@@ -36,6 +43,11 @@ export function elementsArray(slide: YSlide): Y.Array<YElement> {
 
 export function styleMap(element: YElement): Y.Map<unknown> {
   return element.get('style') as Y.Map<unknown>;
+}
+
+export function textFragment(element: YElement): Y.XmlFragment | undefined {
+  const content = element.get(TEXT_CONTENT_KEY);
+  return content instanceof Y.XmlFragment ? content : undefined;
 }
 
 export function findSlide(doc: Y.Doc, slideId: string): YSlide | undefined {
@@ -58,11 +70,51 @@ export function findElement(slide: YSlide, elementId: string): { element: YEleme
 export function toYElement(element: Element): YElement {
   const { style, ...rest } = element;
   const map = new Y.Map<unknown>();
+
   for (const [key, value] of Object.entries(rest)) {
-    if (value !== undefined) map.set(key, value as Y.Map<unknown> | string | number | boolean | Fragment);
+    // `html` is not stored: text content becomes a fragment below.
+    if (key === 'html' || value === undefined) continue;
+    map.set(key, value as Y.Map<unknown> | string | number | boolean | Fragment);
   }
+
   map.set('style', toYStyle(style));
+  if (element.type === 'text') map.set(TEXT_CONTENT_KEY, newTextFragment(element.html));
+
   return map;
+}
+
+/**
+ * Deep-copies an element, nested Y types included.
+ *
+ * Reordering and duplication used to go through `toJSON()` and back, which
+ * worked while every field was a primitive. Text content is now a
+ * `Y.XmlFragment`, and JSON does not survive that trip — so copy the CRDT types
+ * directly and let Yjs do it.
+ */
+export function cloneYElement(element: YElement): YElement {
+  return element.clone();
+}
+
+export function cloneYSlide(slide: YSlide): YSlide {
+  return slide.clone();
+}
+
+/**
+ * Builds a text fragment for an element that has not been inserted yet.
+ *
+ * The content is written into a throwaway document first and then cloned out.
+ * Populating a detached type directly does work, but Yjs warns on every read of
+ * one — and a warning printed for every element created is noise that would
+ * eventually hide something real.
+ */
+export function newTextFragment(html: string): Y.XmlFragment {
+  const scratch = new Y.Doc();
+  const attached = scratch.getXmlFragment('content');
+  htmlToFragment(html, attached);
+
+  const detached = attached.clone();
+  scratch.destroy();
+  return detached;
 }
 
 export function toYStyle(style: Style): Y.Map<unknown> {

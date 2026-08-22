@@ -1,20 +1,54 @@
 import type { ApplyOptions, DeckOp, DeckStore, ElementPatch, TextHandle } from '@openslides/core';
-import type { Deck, Element, Style } from '@openslides/schema';
+import { fragmentToHTML, htmlToFragment } from '@openslides/richtext';
+import type { Deck, Style } from '@openslides/schema';
 import type { IndexeddbPersistence } from 'y-indexeddb';
 import * as Y from 'yjs';
+import type { ConnectionStatus, PresencePort } from '@openslides/core';
+import type { HocuspocusProvider } from '@hocuspocus/provider';
+import { migrateTextContent } from './migrate.ts';
+import { createAwarenessPresence } from './presence.ts';
+import { connectProvider, type CollabOptions } from './provider.ts';
 import { readDeck, SnapshotCache } from './snapshot.ts';
 import {
+  cloneYElement,
+  cloneYSlide,
   elementsArray,
   findElement,
   findSlide,
   metaMap,
+  newTextFragment,
   seedDoc,
   slidesArray,
   styleMap,
+  textFragment,
   toYElement,
   toYSlide,
   type YElement,
 } from './y-shapes.ts';
+
+/**
+ * What `TextHandle.native` carries for this store.
+ *
+ * The port declares `native` opaque and store-specific; this is that type, made
+ * explicit so the ProseMirror binding can declare the coupling instead of
+ * guessing at it. The undo manager travels with the fragment on purpose —
+ * y-prosemirror will create its own if it is not handed one, and then undo works
+ * inside a text box but not outside it.
+ */
+export interface YjsTextBinding {
+  fragment: Y.XmlFragment;
+  undoManager: Y.UndoManager;
+  /**
+   * Closes the current undo item.
+   *
+   * The undo manager never groups on a timer (see `captureTimeout` below), so
+   * without this a typing session would merge into whatever preceded it and undo
+   * would swallow the drag before it. The binding calls this when a text session
+   * starts and after each pause in typing, which is the granularity y-prosemirror
+   * would give with its own manager — and this is still one stack, not two.
+   */
+  boundary(): void;
+}
 
 /** Marks changes made by this client, so undo never reverts a collaborator's work. */
 export const LOCAL_ORIGIN = Symbol('openslides.local');
@@ -28,12 +62,18 @@ export interface YjsDeckStoreOptions {
   initial?: Deck;
   /** IndexedDB database name; omit for a purely in-memory document. */
   persistenceKey?: string;
+  /** Connect to a collaboration server. Omit to stay single-player. */
+  collab?: CollabOptions;
 }
 
 export interface YjsDeckStore extends DeckStore {
   /** For collaboration providers only. Nothing above the port may touch this. */
   readonly doc: Y.Doc;
-  /** Resolves once persisted state has loaded and any seeding has happened. */
+  /**
+   * Resolves once *local* state has loaded and any seeding and migration has
+   * happened — deliberately not once the network has. A collaboration server
+   * being down must not turn into a blank editor.
+   */
   readonly whenReady: Promise<void>;
 }
 
@@ -57,6 +97,15 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
 
   let destroyed = false;
 
+  /**
+   * Undo covers the whole document, and the scope is the document itself rather
+   * than the two roots inside it. That is not a shortcut: a `Y.UndoManager` only
+   * tracks a transaction whose *directly changed* types are in scope, and typing
+   * changes a text element's fragment — never the slides array containing it. A
+   * root-level scope would therefore ignore every keystroke, which is the same
+   * "undo works inside a text box but not outside it" bug arrived at from the
+   * other direction.
+   */
   const undoManager = new Y.UndoManager([metaMap(doc), slidesArray(doc)], {
     trackedOrigins: new Set([LOCAL_ORIGIN]),
     // Never merge undo items on a timer: grouping is decided explicitly by
@@ -74,6 +123,31 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
   doc.on('afterTransaction', onTransaction);
 
   let persistence: IndexeddbPersistence | undefined;
+  let provider: HocuspocusProvider | undefined;
+  let presence: (PresencePort & { destroy(): void }) | null = null;
+  let connection: ConnectionStatus = options.collab ? 'connecting' : 'offline';
+  const statusListeners = new Set<() => void>();
+
+  if (options.collab) {
+    provider = connectProvider(doc, options.collab);
+    provider.on('status', (event: { status: string }) => {
+      connection = event.status === 'connected' ? 'connected' : 'connecting';
+      for (const listener of statusListeners) listener();
+    });
+    provider.on('disconnect', () => {
+      connection = 'offline';
+      for (const listener of statusListeners) listener();
+    });
+
+    presence = createAwarenessPresence({
+      awareness: provider.awareness!,
+      status: () => connection,
+      onStatusChange: (listener) => {
+        statusListeners.add(listener);
+        return () => statusListeners.delete(listener);
+      },
+    });
+  }
 
   async function load(): Promise<void> {
     if (options.persistenceKey) {
@@ -90,10 +164,36 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
       }
     }
     if (destroyed) return;
+
+    // An empty *collaborative* document may not be empty at all — it may be one
+    // the server has not sent yet, and seeding it anyway would give everyone two
+    // copies of the deck. So seeding, and only seeding, waits to hear from the
+    // server. `whenReady` does not: it resolves here, the editor opens, and the
+    // deck appears when the answer arrives or the wait times out.
+    if (provider && slidesArray(doc).length === 0) void seedWhenServerHasSpoken();
+    else seedAndMigrate();
+  }
+
+  /** Long enough for a reachable server to answer; short enough not to feel broken. */
+  const SEED_GRACE_MS = 3_000;
+
+  async function seedWhenServerHasSpoken(): Promise<void> {
+    await Promise.race([
+      new Promise<void>((resolve) => provider?.on('synced', () => resolve())),
+      new Promise<void>((resolve) => setTimeout(resolve, SEED_GRACE_MS)),
+    ]);
+    if (destroyed) return;
+    seedAndMigrate();
+  }
+
+  function seedAndMigrate(): void {
     if (options.initial && seedDoc(doc, options.initial, TRANSIENT_ORIGIN)) {
       // Seeding is not a user action; clear anything it might have captured.
       undoManager.clear();
     }
+
+    // Documents written before text became collaborative carry `html` strings.
+    migrateTextContent(doc, TRANSIENT_ORIGIN);
   }
 
   const whenReady = load();
@@ -165,7 +265,7 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
         const elements = elementsArray(slide);
         const moved = elements.get(op.from);
         if (!moved) return;
-        const clone = toYElement(moved.toJSON() as Element);
+        const clone = cloneYElement(moved);
         elements.delete(op.from, 1);
         elements.insert(clamp(op.to, elements.length), [clone]);
         return;
@@ -202,25 +302,39 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
   }
 
   /**
+   * Ends whatever undo item is open, and claims the coalesce key for this text
+   * box so a later op elsewhere cannot merge into the typing that just happened.
+   */
+  function textBoundary(elementId: string, coalesceKey = `text:${elementId}`): void {
+    if (coalesceKey !== lastCoalesceKey) undoManager.stopCapturing();
+    lastCoalesceKey = coalesceKey;
+  }
+
+  /**
    * Text bypasses the op vocabulary on purpose (see `TextHandle`), so it is
    * written straight to the document — still inside a transaction, still under
    * the local origin, so undo and collaboration treat it like any other edit.
+   *
+   * This replaces the whole fragment, which is the coarse path: setting text
+   * programmatically. Typing goes through the ProseMirror binding instead, and
+   * merges per character.
    */
   function writeText(slideId: string, elementId: string, html: string): void {
     const slide = findSlide(doc, slideId);
     const found = slide && findElement(slide, elementId);
     if (!found) return;
 
-    const coalesceKey = `text:${elementId}`;
-    if (coalesceKey !== lastCoalesceKey) undoManager.stopCapturing();
-    lastCoalesceKey = coalesceKey;
+    textBoundary(elementId, `text:${elementId}`);
 
-    doc.transact(() => found.element.set('html', html), LOCAL_ORIGIN);
-  }
-
-  function cloneYSlide(slide: Y.Map<unknown>): Y.Map<unknown> {
-    const json = slide.toJSON() as Parameters<typeof toYSlide>[0];
-    return toYSlide(json);
+    doc.transact(() => {
+      const existing = textFragment(found.element);
+      if (!existing) {
+        found.element.set('content', newTextFragment(html));
+        return;
+      }
+      existing.delete(0, existing.length);
+      htmlToFragment(html, existing);
+    }, LOCAL_ORIGIN);
   }
 
   // -------------------------------------------------------------------------
@@ -230,6 +344,7 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
   const store: YjsDeckStore = {
     doc,
     whenReady,
+    presence,
 
     getSnapshot() {
       memo ??= readDeck(doc, cache);
@@ -269,7 +384,9 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
       const existing = textHandles.get(key);
       if (existing) return existing;
 
-      const handle = createTextHandle(doc, slideId, elementId, writeText);
+      const handle = createTextHandle(doc, slideId, elementId, writeText, undoManager, () =>
+        textBoundary(elementId),
+      );
       textHandles.set(key, handle);
       return handle;
     },
@@ -290,7 +407,10 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
       destroyed = true;
       doc.off('afterTransaction', onTransaction);
       undoManager.destroy();
+      presence?.destroy();
+      provider?.destroy();
       persistence?.destroy();
+      statusListeners.clear();
       listeners.clear();
       textHandles.clear();
       cache = new SnapshotCache();
@@ -302,10 +422,9 @@ export function createYjsDeckStore(options: YjsDeckStoreOptions = {}): YjsDeckSt
 }
 
 /**
- * Text content is not addressed by ops — see `TextHandle`. For now it is a plain
- * HTML string on the element, replaced wholesale; when the ProseMirror binding
- * lands this becomes a `Y.XmlFragment` exposed through `native`, and nothing
- * above the port changes.
+ * Text content is not addressed by ops — see `TextHandle`. It lives in a
+ * `Y.XmlFragment` on the element, exposed through `native` for the ProseMirror
+ * binding and rendered to HTML on read for everyone else.
  */
 interface InternalTextHandle extends TextHandle {
   /** Called once per transaction by the store; fans out only on real changes. */
@@ -317,20 +436,41 @@ function createTextHandle(
   slideId: string,
   elementId: string,
   writeText: (slideId: string, elementId: string, html: string) => void,
+  undoManager: Y.UndoManager,
+  boundary: () => void,
 ): InternalTextHandle {
   const listeners = new Set<() => void>();
 
-  function readHtml(): string {
+  function fragmentOf(): Y.XmlFragment | undefined {
     const slide = findSlide(doc, slideId);
     const found = slide && findElement(slide, elementId);
-    return found ? ((found.element.get('html') as string | undefined) ?? '') : '';
+    return found ? textFragment(found.element) : undefined;
+  }
+
+  function readHtml(): string {
+    const fragment = fragmentOf();
+    return fragment ? fragmentToHTML(fragment) : '';
   }
 
   let last = readHtml();
 
+  /**
+   * The binding is cached, and its identity matters: consumers use it as an
+   * effect dependency, so handing out a fresh object on every read would tear
+   * down and rebuild the ProseMirror binding on every keystroke. It is rebuilt
+   * only when the underlying fragment is actually a different one.
+   */
+  let binding: YjsTextBinding | undefined;
+
   return {
     getHTML: readHtml,
     setHTML: (html) => writeText(slideId, elementId, html),
+    get native(): YjsTextBinding | undefined {
+      const fragment = fragmentOf();
+      if (!fragment) return undefined;
+      if (binding?.fragment !== fragment) binding = { fragment, undoManager, boundary };
+      return binding;
+    },
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);

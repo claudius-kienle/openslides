@@ -381,3 +381,87 @@
   background: rgb(56 189 248 / 0.12);
   border: 1px solid rgb(56 189 248 / 0.8);
 }
+
+/* --- presence ------------------------------------------------------------ */
+/*
+ * Everything below draws other people. None of it is interactive and none of it
+ * comes from the document: peers arrive over awareness, which is why a remote
+ * selection can never end up in anyone's undo stack.
+ */
+.os-presence {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+}
+.os-presence__avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 600;
+  color: #fff;
+  /* Names are arbitrary; the ring keeps two similar colours distinguishable. */
+  box-shadow: 0 0 0 1.5px var(--os-bg);
+  user-select: none;
+}
+.os-presence__avatar--more { background: var(--os-line); color: var(--os-muted); }
+
+.os-presence__status {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-left: 4px;
+  background: var(--os-muted);
+}
+.os-presence[data-status='connected'] .os-presence__status { background: #22c55e; }
+.os-presence[data-status='connecting'] .os-presence__status {
+  background: #f59e0b;
+  animation: os-presence-pulse 1.2s ease-in-out infinite;
+}
+.os-presence[data-status='offline'] .os-presence__status { background: #64748b; }
+
+@keyframes os-presence-pulse {
+  50% { opacity: 0.25; }
+}
+
+/* The overlays cover the stage exactly and must never swallow a click. */
+.os-remote-selections,
+.os-remote-cursors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.os-remote-selection {
+  position: absolute;
+  border: 1.5px solid;
+  border-radius: 2px;
+}
+.os-remote-selection__label,
+.os-remote-cursor__label {
+  position: absolute;
+  top: -17px;
+  left: -1.5px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 14px;
+  color: #fff;
+  white-space: nowrap;
+}
+
+.os-remote-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* `transform` is written directly by the animation loop; see RemoteCursors. */
+  will-change: transform;
+}
+.os-remote-cursor__label {
+  top: 14px;
+  left: 10px;
+}

@@ -14,12 +14,12 @@ export function useFixtureStore(options: CreateStoreOptions = {}): {
   store: DeckStore | null;
   ready: boolean;
 } {
-  const { persistenceKey, empty } = options;
+  const { persistenceKey, empty, room } = options;
   const [store, setStore] = useState<DeckStore | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const created = createFixtureStore({ persistenceKey, empty });
+    const created = createFixtureStore({ persistenceKey, empty, room });
     let alive = true;
 
     setStore(created);
@@ -33,7 +33,7 @@ export function useFixtureStore(options: CreateStoreOptions = {}): {
       setStore(null);
       created.destroy();
     };
-  }, [persistenceKey, empty]);
+  }, [persistenceKey, empty, room]);
 
   return { store, ready };
 }

@@ -23,13 +23,45 @@ export interface CreateStoreOptions {
   persistenceKey?: string;
   /** Start from a blank deck instead of the parity fixture. */
   empty?: boolean;
+  /** Room to collaborate in. Omit to stay single-player. */
+  room?: string | null;
+}
+
+/**
+ * Where the collaboration server is, if there is one.
+ *
+ * Build-time configuration with a development default, so `pnpm dev` plus a
+ * running `apps/collab` is all it takes — and a build with the variable unset
+ * produces an application that never opens a socket.
+ */
+const COLLAB_URL = import.meta.env.VITE_COLLAB_URL;
+const COLLAB_TOKEN = import.meta.env.VITE_COLLAB_TOKEN;
+
+/**
+ * Whether this session should collaborate, and in which room.
+ *
+ * `#/edit?collab` opts in and uses the deck's own key as the room, which is what
+ * makes two windows on the same URL land in the same document. Passing a value —
+ * `?collab=demo` — names the room explicitly, which is how the browser tests
+ * isolate themselves from each other.
+ */
+export function collabRoom(params: URLSearchParams, key: string): string | null {
+  if (!params.has('collab')) return null;
+  const named = params.get('collab');
+  return named && /^[\w-]{1,64}$/.test(named) ? named : key;
 }
 
 export function createFixtureStore(options: CreateStoreOptions = {}): DeckStore & {
   whenReady: Promise<void>;
 } {
+  const url = COLLAB_URL ?? (import.meta.env.DEV ? 'ws://127.0.0.1:1234' : undefined);
+
   return createYjsDeckStore({
     initial: options.empty ? createEmptyDeck() : createFixtureDeck(),
     persistenceKey: options.persistenceKey,
+    // Seeding happens locally either way: `whenReady` waits for IndexedDB, not
+    // for the socket, so the editor opens with the server down and catches up
+    // when it returns.
+    collab: options.room && url ? { url, room: options.room, token: COLLAB_TOKEN } : undefined,
   });
 }

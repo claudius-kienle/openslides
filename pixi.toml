@@ -11,6 +11,7 @@ dev = { cmd = "pnpm --filter @openslides/web dev", depends-on = ["install"] }
 build = { cmd = "pnpm --filter @openslides/web build", depends-on = ["install"] }
 typecheck = { cmd = "pnpm -r exec tsc --noEmit", depends-on = ["install"] }
 test = { cmd = "pnpm vitest run", depends-on = ["install"] }
+collab = { cmd = "pnpm --filter @openslides/collab start", depends-on = ["install"] }
 "test:e2e" = { cmd = "pnpm playwright test", depends-on = ["install"] }
 
 [dependencies]

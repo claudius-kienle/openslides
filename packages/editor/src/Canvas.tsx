@@ -12,6 +12,9 @@ import {
 import { useDeck, useCurrentSlide, useEditor, useUI } from './context.tsx';
 import { defaultElementViews, type ElementViewRegistry } from './elements/index.tsx';
 import { MarqueeLayer } from './MarqueeLayer.tsx';
+import { RemoteCursors } from './presence/RemoteCursors.tsx';
+import { RemoteSelections } from './presence/RemoteSelections.tsx';
+import { usePublishCursor } from './presence/useCursorPublisher.ts';
 import { StageView } from './StageView.tsx';
 import { TransformLayer, type TransformController } from './TransformLayer.tsx';
 
@@ -46,6 +49,9 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
   // A state ref, not a plain one: the marquee layer needs the node as a prop,
   // so its arrival has to trigger a render.
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  // The frame is the stage's screen rectangle, and so the origin every peer's
+  // pointer is expressed relative to.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const nodesRef = useRef(new Map<string, HTMLElement>());
   const [controller, setController] = useState<TransformController | null>(null);
   const [nodeVersion, setNodeVersion] = useState(0);
@@ -118,6 +124,8 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
     return callback;
   }, []);
 
+  usePublishCursor(chrome ? frame : null, zoom);
+
   const applyOps = useCallback(
     (ops: DeckOp[], coalesceKey: string) => store.apply(ops, { coalesceKey }),
     [store],
@@ -161,7 +169,7 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
 
   return (
     <div className="os-canvas" ref={setViewport}>
-      <div className="os-canvas__frame">
+      <div className="os-canvas__frame" ref={setFrame}>
         <StageView
           deck={deck}
           slide={slide}
@@ -173,6 +181,12 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
           onStagePointerDown={onStagePointerDown}
           onElementDoubleClick={chrome ? onElementDoubleClick : undefined}
         />
+        {chrome && (
+          <>
+            <RemoteSelections scale={zoom} />
+            <RemoteCursors scale={zoom} />
+          </>
+        )}
       </div>
 
       {chrome && (

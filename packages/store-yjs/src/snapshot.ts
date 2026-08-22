@@ -1,7 +1,17 @@
+import { fragmentToHTML } from '@openslides/richtext';
 import type { Background, Deck, DeckMeta, Element, Slide, Style } from '@openslides/schema';
 import { DEFAULT_META } from '@openslides/schema';
 import * as Y from 'yjs';
-import { elementsArray, metaMap, slidesArray, styleMap, type YElement, type YSlide } from './y-shapes.ts';
+import {
+  elementsArray,
+  metaMap,
+  slidesArray,
+  styleMap,
+  TEXT_CONTENT_KEY,
+  textFragment,
+  type YElement,
+  type YSlide,
+} from './y-shapes.ts';
 
 /**
  * Materialises the Yjs document into the plain JSON the rest of the application
@@ -86,9 +96,25 @@ function readElements(slide: YSlide, cache: SnapshotCache): Element[] {
 
 function readElement(element: YElement, cache: SnapshotCache): Element {
   return cache.read(element as AnyYType, () => {
-    const json = element.toJSON() as Record<string, unknown>;
-    return { ...json, style: readStyle(element, cache) } as Element;
+    const { [TEXT_CONTENT_KEY]: _content, ...json } = element.toJSON() as Record<string, unknown>;
+    const fragment = textFragment(element);
+
+    return {
+      ...json,
+      // Derived, never stored: one representation of the text, so there is
+      // nothing to keep in sync and nothing that can go stale.
+      ...(fragment ? { html: readHTML(fragment, cache) } : null),
+      style: readStyle(element, cache),
+    } as Element;
   });
+}
+
+/**
+ * Serialising a fragment costs real work, so it is cached like everything else —
+ * invalidated by the same bottom-up walk when someone types into it.
+ */
+function readHTML(fragment: Y.XmlFragment, cache: SnapshotCache): string {
+  return cache.read(fragment as AnyYType, () => fragmentToHTML(fragment));
 }
 
 function readStyle(element: YElement, cache: SnapshotCache): Style {
