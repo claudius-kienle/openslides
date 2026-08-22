@@ -102,14 +102,17 @@ export const api = {
    * multipart form: there is exactly one part, and `Content-Type` already says
    * what it is — which is also what the server validates it against.
    */
-  uploadAsset: async (id: string, file: File): Promise<{ id: string; url: string }> => {
+  uploadAsset: async (
+    id: string,
+    file: File,
+  ): Promise<{ id: string; url: string; width: number; height: number }> => {
     const response = await fetch(`/api/decks/${id}/assets`, {
       method: 'POST',
       headers: { 'Content-Type': file.type },
       body: file,
     });
     const body = (await response.json().catch(() => ({}))) as {
-      asset?: { id: string; url: string };
+      asset?: { id: string; url: string; width: number; height: number };
       error?: string;
     };
     if (!response.ok || !body.asset) {

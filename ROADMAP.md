@@ -89,7 +89,9 @@ written, it can be written by several people at once, and it can be presented.
 - [x] A clipboard that leaves the tab: copy in one window, paste in another,
       and text from anywhere becomes a text box
 - [x] Images as files — picked, dropped or pasted — stored per deck on the
-      server, readable by exactly the people the deck is readable by
+      server, readable by exactly the people the deck is readable by, and put
+      through sharp on the way in: decoded rather than trusted, scaled if
+      enormous, and stripped of the EXIF a camera writes
 - [x] `tests/shortcuts.spec.ts` builds a slide without a mouse;
       `tests/presenting.spec.ts` presents from slide three;
       `tests/images.spec.ts` drops a picture, presents it, and watches a

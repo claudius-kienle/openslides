@@ -192,7 +192,10 @@ function ServerDeckEditor({
   const uploadImage = useCallback(
     async (file: File) => {
       const asset = await api.uploadAsset(id, file);
-      return { src: asset.url };
+      // The server's dimensions, not the browser's: an oversized photograph is
+      // scaled down on the way in, and the element should be the shape of what
+      // was actually stored.
+      return { src: asset.url, width: asset.width, height: asset.height };
     },
     [id],
   );

@@ -216,7 +216,16 @@ export function createHttpHandler({ db, auth, assets, mailer, baseURL, secret }:
       }
 
       send(response, 201, {
-        asset: { id: result.asset.id, url: assetUrl(result.asset.id), bytes: result.asset.bytes },
+        asset: {
+          id: result.asset.id,
+          url: assetUrl(result.asset.id),
+          bytes: result.asset.bytes,
+          // Measured by decoding it, so the editor sizes the element from what
+          // the server actually stored rather than from what the browser
+          // guessed — they differ whenever an enormous photograph is scaled.
+          width: result.width,
+          height: result.height,
+        },
       });
       return true;
     }
@@ -296,7 +305,7 @@ export function createHttpHandler({ db, auth, assets, mailer, baseURL, secret }:
 const REFUSALS: Record<'type' | 'size' | 'corrupt', string> = {
   type: 'that is not an image this server accepts (PNG, JPEG, GIF or WebP)',
   size: `images are limited to ${MAX_ASSET_BYTES / (1024 * 1024)} MB`,
-  corrupt: 'that file is not the kind of image it says it is',
+  corrupt: 'that file could not be read as an image',
 };
 
 function forbidden(response: ServerResponse): boolean {

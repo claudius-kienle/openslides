@@ -115,7 +115,7 @@ rather than a lint warning.
 | Presence | `PresencePort` (`packages/core/src/ports/presence.ts`) | Yjs awareness in `store-yjs/src/presence.ts` | one file |
 | Accounts | `onAuthenticate` + the deck API (`apps/collab/src/auth/`) | Better Auth, magic links | one directory |
 | Mail | `Mailer` (`apps/collab/src/mail.ts`) | nodemailer over SMTP | one function |
-| Image storage | `ImageUploader` (`packages/core/src/ports/assets.ts`) | `apps/collab/src/assets.ts`, per deck on disk | one function |
+| Image storage | `ImageUploader` (`packages/core/src/ports/assets.ts`) | `apps/collab/src/assets.ts` — sharp, per deck on disk | one function |
 | Syntax highlighting | `Highlighter` (`packages/render/src/highlight.ts`) | highlight.js | one adapter |
 | Direct manipulation | `<TransformLayer>`, `<MarqueeLayer>` | react-moveable, react-selecto | two components |
 
@@ -147,7 +147,8 @@ rest of the desktop are in it too; a slide sidebar with drag-reordering and
 **live thumbnails** (real `StageView` renders, not screenshots); an inspector for
 geometry, appearance and per-type properties; per-slide transitions, backgrounds
 and speaker notes; rich text via TipTap; images picked, dropped or pasted as
-files; fragments with a drag-to-reorder panel; auto-animate pairing across
+files — decoded, scaled if enormous, and re-encoded on the way in, which is what
+strips the coordinates a phone writes into a photograph; fragments with a drag-to-reorder panel; auto-animate pairing across
 slides; syntax-highlighted code; a canvas that zooms, scrolls and pans; and, in a
 shared room, collaborators' avatars, their selections and their cursors.
 
