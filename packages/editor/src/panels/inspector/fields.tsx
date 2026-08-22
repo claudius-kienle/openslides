@@ -165,22 +165,36 @@ export function ToggleField({
   );
 }
 
-/** `transparent` is a real, useful value, so it gets a button of its own. */
 export function ColorField({
   label,
   value,
   onChange,
   allowNone = true,
-}: {
+}: ColorProps) {
+  return (
+    <Field label={label}>
+      <ColorSwatch label={label} value={value} onChange={onChange} allowNone={allowNone} />
+    </Field>
+  );
+}
+
+interface ColorProps {
   label: string;
   value: string | undefined;
   onChange(value: string | undefined): void;
   allowNone?: boolean;
-}) {
+}
+
+/**
+ * The swatch and its picker, without the inspector's label — the formatting bar
+ * uses the same control, so it lives on its own rather than being reimplemented
+ * two pixels differently. `transparent` is a real, useful value, so clearing the
+ * colour gets a button rather than being spelled with an empty field.
+ */
+export function ColorSwatch({ label, value, onChange, allowNone = true }: ColorProps) {
   const swatch = value && value !== 'transparent' ? value : undefined;
 
   return (
-    <Field label={label}>
       <span className="os-color">
         <Popover.Root>
           <Popover.Trigger asChild>
@@ -212,7 +226,6 @@ export function ColorField({
           </Popover.Portal>
         </Popover.Root>
       </span>
-    </Field>
   );
 }
 

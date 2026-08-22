@@ -1,13 +1,17 @@
 import type { DeckStore, PeerUser } from '@openslides/core';
 import { mountDeckStyles } from '@openslides/render';
+import * as Tooltip from '@radix-ui/react-tooltip';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Canvas, type CanvasProps } from './Canvas.tsx';
 import { CanvasContextMenu } from './ContextMenu.tsx';
 import { EditorProvider, useCommandContext, useDeck, useEditor, useUI } from './context.tsx';
 import type { ElementViewRegistry } from './elements/index.tsx';
 import { useHotkeys } from './hotkeys.ts';
+import { FormatBar } from './format/FormatBar.tsx';
 import { Inspector } from './panels/inspector/index.tsx';
 import { usePublishPresence } from './presence/usePresence.ts';
+import { ActiveTextEditorProvider } from './text/active-editor.tsx';
+import { ShortcutsDialog } from './ui/ShortcutsDialog.tsx';
 import { SlideStrip } from './panels/SlideStrip.tsx';
 import { Toolbar } from './Toolbar.tsx';
 import { createUIStore } from './ui-state.ts';
@@ -64,18 +68,34 @@ export function DeckEditor({
 
   return (
     <EditorProvider value={context}>
-      <div className={`os-editor${className ? ` ${className}` : ''}`}>
-        <SlideBootstrap />
-        <EditorHotkeys />
-        <PresencePublisher user={user} />
-        {toolbar === undefined ? <Toolbar /> : toolbar}
-        <EditorBody
-          elementViews={elementViews}
-          canvas={canvas}
-          slidePanel={slidePanel}
-          inspectorPanel={inspectorPanel}
-        />
-      </div>
+      <ActiveTextEditorProvider>
+        {/* Tooltips are how most of the chrome is labelled at all, so the delay
+            is short: a first-time user should not have to hover deliberately. */}
+        <Tooltip.Provider delayDuration={350} skipDelayDuration={200}>
+          <div className={`os-editor${className ? ` ${className}` : ''}`}>
+            <SlideBootstrap />
+            <EditorHotkeys />
+            <PresencePublisher user={user} />
+            {toolbar === undefined ? (
+              <>
+                <Toolbar />
+                {/* The formatting bar belongs to the default toolbar: a host
+                    that replaces one is replacing both. */}
+                <FormatBar />
+                <ShortcutsDialog />
+              </>
+            ) : (
+              toolbar
+            )}
+            <EditorBody
+              elementViews={elementViews}
+              canvas={canvas}
+              slidePanel={slidePanel}
+              inspectorPanel={inspectorPanel}
+            />
+          </div>
+        </Tooltip.Provider>
+      </ActiveTextEditorProvider>
     </EditorProvider>
   );
 }

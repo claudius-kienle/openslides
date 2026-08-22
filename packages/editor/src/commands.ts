@@ -371,6 +371,19 @@ export const commands = {
     run: (context) => goToSlide(context, slideIndex(context) - 1),
   },
 
+  shortcuts: {
+    label: 'Keyboard shortcuts',
+    // Three spellings of one key: browsers disagree about whether `?` arrives
+    // with a shift modifier, and on some layouts it is not reachable at all.
+    shortcut: '?, shift+?, mod+/',
+    group: 'view',
+    enabled: () => true,
+    run: (context) => {
+      const ui = context.ui.getState();
+      ui.setShortcutsOpen(!ui.shortcutsOpen);
+    },
+  },
+
   addFragment: {
     label: 'Add to fragments',
     group: 'effects',

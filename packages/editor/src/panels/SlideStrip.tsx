@@ -72,6 +72,19 @@ export function SlideStrip() {
             ))}
           </SortableContext>
         </DndContext>
+
+        {/*
+          The end of the list is where you look when you want another slide, so
+          that is where the second way to add one lives — the same command as the
+          header button and ⌘⏎, just somewhere it can be found by accident.
+        */}
+        <button
+          type="button"
+          className="os-slides__add"
+          onClick={() => runCommand('addSlide', context)}
+        >
+          <Plus size={14} /> New slide
+        </button>
       </div>
     </aside>
   );

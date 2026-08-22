@@ -6,6 +6,7 @@ import { EditorContent, useEditor as useTipTap } from '@tiptap/react';
 import { ySyncPluginKey } from '@tiptap/y-tiptap';
 import { useEffect, useMemo, useRef } from 'react';
 import type * as Y from 'yjs';
+import { useActiveTextEditor } from './active-editor.tsx';
 import { undoHandle } from './undo-handle.ts';
 
 /**
@@ -60,6 +61,7 @@ export interface RichTextProps {
 const TYPING_PAUSE_MS = 500;
 
 export function RichText({ handle, editing, onExit }: RichTextProps) {
+  const { register } = useActiveTextEditor();
   const binding = asBinding(handle.native);
   const fragment = binding?.fragment;
 
@@ -99,6 +101,14 @@ export function RichText({ handle, editing, onExit }: RichTextProps) {
     editor?.setEditable(editing);
     if (editing) editor?.commands.focus('end');
   }, [editor, editing]);
+
+  // Hand the formatting bar the instance it should drive, and take it back when
+  // the caret leaves — a bar pointed at an unmounted editor is worse than none.
+  useEffect(() => {
+    if (!editor || !editing) return;
+    register(editor);
+    return () => register(null);
+  }, [editor, editing, register]);
 
   // Undo granularity. The store's manager never groups on a timer, so a typing
   // session is closed here: once when it begins, and again after each pause.

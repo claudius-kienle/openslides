@@ -27,10 +27,20 @@ async function openNamedDeck(page: Page, name: string): Promise<void> {
   await page.waitForSelector(CANVAS);
 }
 
+/**
+ * The toolbar gives text, images and shapes buttons of their own and puts the
+ * rest behind a menu, so this takes whichever path the type has.
+ */
 async function insert(page: Page, type: string): Promise<string> {
   const before = await page.locator(EL()).count();
-  await page.getByRole('button', { name: 'Insert' }).click();
-  await page.getByRole('menuitem', { name: type }).click();
+  const direct = page.locator('.os-toolbar').getByRole('button', { name: type, exact: true });
+
+  if (await direct.count()) {
+    await direct.click();
+  } else {
+    await page.getByRole('button', { name: 'More elements' }).click();
+    await page.getByRole('menuitem', { name: type }).click();
+  }
   await expect(page.locator(EL())).toHaveCount(before + 1);
 
   const id = await page.locator(EL()).last().getAttribute('data-el-id');
@@ -119,7 +129,7 @@ test('undo reaches typing done inside a text box', async ({ page }) => {
   await expect(page.locator(EL(id))).toContainText('Undo me');
 
   // One click, from outside the box, on the document's own undo.
-  await page.locator('.os-toolbar button[title^="Undo"]').click();
+  await page.locator('.os-toolbar').getByRole('button', { name: 'Undo' }).click();
 
   await expect(page.locator(EL(id))).not.toContainText('Undo me');
   // The element itself survives: undo took back the typing, not the insertion.

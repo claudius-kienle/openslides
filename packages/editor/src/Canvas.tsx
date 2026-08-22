@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { useDeck, useCurrentSlide, useEditor, useUI } from './context.tsx';
 import { defaultElementViews, type ElementViewRegistry } from './elements/index.tsx';
+import { EmptySlideHint } from './EmptySlideHint.tsx';
 import { MarqueeLayer } from './MarqueeLayer.tsx';
 import { RemoteCursors } from './presence/RemoteCursors.tsx';
 import { RemoteSelections } from './presence/RemoteSelections.tsx';
@@ -183,6 +184,7 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
         />
         {chrome && (
           <>
+            {slide.elements.length === 0 && <EmptySlideHint />}
             <RemoteSelections scale={zoom} />
             <RemoteCursors scale={zoom} />
           </>

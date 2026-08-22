@@ -1,15 +1,18 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import type { ElementType } from '@openslides/schema';
-import type { ReactNode } from 'react';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Code2,
   Film,
   Image as ImageIcon,
   Globe,
+  Keyboard,
+  Minus,
   PanelLeft,
   PanelRight,
+  MoreHorizontal,
   Plus,
   Redo2,
   Square,
@@ -18,9 +21,9 @@ import {
 } from 'lucide-react';
 import { getCommand, insertElement, runCommand, type CommandId } from './commands.ts';
 import { useCommandContext, useDeck, useEditor, useUI } from './context.tsx';
-import { formatShortcut } from './hotkeys.ts';
 import { ELEMENT_LABELS, INSERTABLE_TYPES } from './panels/inspector/registry.tsx';
 import { Avatars } from './presence/Avatars.tsx';
+import { Bar, BarSeparator, ToolbarButton } from './ui/ToolbarButton.tsx';
 
 const TYPE_ICONS: Record<ElementType, typeof Type> = {
   text: Type,
@@ -30,6 +33,16 @@ const TYPE_ICONS: Record<ElementType, typeof Type> = {
   iframe: Globe,
   video: Film,
 };
+
+/**
+ * The three things people reach for first get their own buttons; everything
+ * else is one menu away. A single "Insert ▾" was one click cheaper to build and
+ * one click too many to use — nobody opens a menu to find out whether the
+ * editor has text boxes.
+ */
+const PRIMARY_INSERTS: ElementType[] = ['text', 'image', 'shape'];
+
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2];
 
 /**
  * The default chrome. Hosts embedding the editor can replace it wholesale
@@ -46,18 +59,39 @@ export function Toolbar() {
   const index = Math.max(0, deck.slides.findIndex((slide) => slide.id === context.slide?.id));
 
   return (
-    <div className="os-toolbar">
-      <div className="os-toolbar__group">
-        <button type="button" title="Slides panel" onClick={() => ui.getState().togglePanel('slides')}>
-          <PanelLeft size={14} opacity={panels.slides ? 1 : 0.4} />
-        </button>
-      </div>
+    <Bar className="os-toolbar" aria-label="Editor">
+      <ToolbarButton
+        label={panels.slides ? 'Hide slides' : 'Show slides'}
+        onClick={() => ui.getState().togglePanel('slides')}
+      >
+        <PanelLeft size={14} opacity={panels.slides ? 1 : 0.4} />
+      </ToolbarButton>
+
+      <BarSeparator className="os-toolbar__separator" />
+
+      <button
+        type="button"
+        className="os-button--primary"
+        onClick={() => runCommand('addSlide', context)}
+      >
+        <Plus size={14} /> New slide
+      </button>
 
       <div className="os-toolbar__group">
+        {PRIMARY_INSERTS.map((type) => {
+          const Icon = TYPE_ICONS[type];
+          return (
+            <button key={type} type="button" onClick={() => insertElement(context, type)}>
+              <Icon size={14} /> {ELEMENT_LABELS[type]}
+            </button>
+          );
+        })}
+
         <Dropdown.Root>
           <Dropdown.Trigger asChild>
-            <button type="button" className="os-button--primary">
-              <Plus size={14} /> Insert
+            <button type="button" aria-label="More elements">
+              <MoreHorizontal size={14} />
+              <ChevronDown size={13} />
             </button>
           </Dropdown.Trigger>
           <Dropdown.Portal>
@@ -89,65 +123,111 @@ export function Toolbar() {
         </Dropdown.Root>
       </div>
 
+      <BarSeparator className="os-toolbar__separator" />
+
       <div className="os-toolbar__group">
-        <ToolbarCommand id="undo" title="Undo">
+        <ToolbarCommand id="undo" label="Undo">
           <Undo2 size={14} />
         </ToolbarCommand>
-        <ToolbarCommand id="redo" title="Redo">
+        <ToolbarCommand id="redo" label="Redo">
           <Redo2 size={14} />
         </ToolbarCommand>
       </div>
 
+      <BarSeparator className="os-toolbar__separator" />
+
       <div className="os-toolbar__group">
-        <ToolbarCommand id="previousSlide" title="Previous slide">
+        <ToolbarCommand id="previousSlide" label="Previous slide">
           <ChevronLeft size={14} />
         </ToolbarCommand>
         <span className="os-toolbar__label">
           {index + 1} / {deck.slides.length}
         </span>
-        <ToolbarCommand id="nextSlide" title="Next slide">
+        <ToolbarCommand id="nextSlide" label="Next slide">
           <ChevronRight size={14} />
         </ToolbarCommand>
       </div>
 
-      <div className="os-toolbar__spacer" />
+      <span className="os-toolbar__spacer" />
 
       <Avatars />
 
-      <div className="os-toolbar__group">
-        <span className="os-toolbar__label">{Math.round(zoom * 100)}%</span>
-        <button type="button" onClick={() => ui.getState().setZoom(zoom, 'fit')}>
-          Fit
-        </button>
-        <button type="button" title="Inspector" onClick={() => ui.getState().togglePanel('inspector')}>
-          <PanelRight size={14} opacity={panels.inspector ? 1 : 0.4} />
-        </button>
+      <div className="os-toolbar__group os-toolbar__zoom">
+        <ToolbarButton label="Zoom out" onClick={() => ui.getState().setZoom(stepZoom(zoom, -1))}>
+          <Minus size={14} />
+        </ToolbarButton>
+        <Dropdown.Root>
+          <Dropdown.Trigger asChild>
+            <button type="button" className="os-toolbar__label" aria-label="Zoom">
+              {Math.round(zoom * 100)}%
+            </button>
+          </Dropdown.Trigger>
+          <Dropdown.Portal>
+            <Dropdown.Content className="os-menu" sideOffset={6} align="end">
+              <Dropdown.Item
+                className="os-menu__item"
+                onSelect={() => ui.getState().setZoom(zoom, 'fit')}
+              >
+                <span>Fit to window</span>
+              </Dropdown.Item>
+              {ZOOM_STEPS.map((step) => (
+                <Dropdown.Item
+                  key={step}
+                  className="os-menu__item"
+                  onSelect={() => ui.getState().setZoom(step)}
+                >
+                  <span>{Math.round(step * 100)}%</span>
+                </Dropdown.Item>
+              ))}
+            </Dropdown.Content>
+          </Dropdown.Portal>
+        </Dropdown.Root>
+        <ToolbarButton label="Zoom in" onClick={() => ui.getState().setZoom(stepZoom(zoom, 1))}>
+          <Plus size={14} />
+        </ToolbarButton>
       </div>
-    </div>
+
+      <BarSeparator className="os-toolbar__separator" />
+
+      <ToolbarCommand id="shortcuts" label="Keyboard shortcuts">
+        <Keyboard size={14} />
+      </ToolbarCommand>
+      <ToolbarButton
+        label={panels.inspector ? 'Hide format panel' : 'Show format panel'}
+        onClick={() => ui.getState().togglePanel('inspector')}
+      >
+        <PanelRight size={14} opacity={panels.inspector ? 1 : 0.4} />
+      </ToolbarButton>
+    </Bar>
   );
+}
+
+/** Moves to the next preset in `direction`, so the buttons feel like a scale. */
+function stepZoom(zoom: number, direction: 1 | -1): number {
+  const sorted = direction > 0 ? ZOOM_STEPS : [...ZOOM_STEPS].reverse();
+  return sorted.find((step) => (direction > 0 ? step > zoom + 0.01 : step < zoom - 0.01)) ?? zoom;
 }
 
 function ToolbarCommand({
   id,
-  title,
+  label,
   children,
 }: {
   id: CommandId;
-  title: string;
-  children: ReactNode;
+  label: string;
+  children: React.ReactNode;
 }) {
   const context = useCommandContext();
   const command = getCommand(id);
-  const hint = command.shortcut ? ` (${formatShortcut(command.shortcut)})` : '';
 
   return (
-    <button
-      type="button"
-      title={`${title}${hint}`}
+    <ToolbarButton
+      label={label}
+      shortcut={command.shortcut}
       disabled={!command.enabled(context)}
       onClick={() => runCommand(id, context)}
     >
       {children}
-    </button>
+    </ToolbarButton>
   );
 }

@@ -26,6 +26,8 @@ export interface UIState {
    */
   clipboard: string | null;
   panels: { slides: boolean; inspector: boolean };
+  /** The keyboard-shortcut sheet, opened from the toolbar or with `?`. */
+  shortcutsOpen: boolean;
 
   setCurrentSlide(slideId: string | null): void;
   setSelection(ids: string[]): void;
@@ -35,6 +37,7 @@ export interface UIState {
   setZoom(zoom: number, mode?: UIState['zoomMode']): void;
   setClipboard(payload: string | null): void;
   togglePanel(panel: keyof UIState['panels']): void;
+  setShortcutsOpen(open: boolean): void;
 }
 
 export type UIStore = StoreApi<UIState>;
@@ -48,6 +51,7 @@ export function createUIStore(initial?: Partial<Pick<UIState, 'currentSlideId'>>
     zoomMode: 'fit',
     clipboard: null,
     panels: { slides: true, inspector: true },
+    shortcutsOpen: false,
 
     setCurrentSlide: (currentSlideId) =>
       set({ currentSlideId, selection: [], editingElementId: null }),
@@ -68,5 +72,6 @@ export function createUIStore(initial?: Partial<Pick<UIState, 'currentSlideId'>>
     setClipboard: (clipboard) => set({ clipboard }),
     togglePanel: (panel) =>
       set((state) => ({ panels: { ...state.panels, [panel]: !state.panels[panel] } })),
+    setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
   }));
 }

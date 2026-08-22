@@ -12,6 +12,24 @@ import { commandEntries, getCommand, runCommand, type CommandContext, type Comma
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform);
 
+/**
+ * Key names as people write them, not as `KeyboardEvent` spells them.
+ * `pagedown` in a shortcut sheet reads like a typo.
+ */
+const KEY_LABELS: Record<string, string> = {
+  left: '←',
+  right: '→',
+  up: '↑',
+  down: '↓',
+  enter: '↵',
+  delete: 'Del',
+  backspace: '⌫',
+  pagedown: 'PgDn',
+  pageup: 'PgUp',
+  escape: 'Esc',
+  space: 'Space',
+};
+
 /** `mod` is ⌘ on macOS and Ctrl everywhere else. */
 export function formatShortcut(shortcut: string): string {
   const first = shortcut.split(',')[0]!.trim();
@@ -20,7 +38,7 @@ export function formatShortcut(shortcut: string): string {
     .replace('shift', isMac ? '⇧' : 'Shift')
     .replace('alt', isMac ? '⌥' : 'Alt')
     .split('+')
-    .map((part) => (part.length === 1 ? part.toUpperCase() : part))
+    .map((part) => KEY_LABELS[part] ?? (part.length === 1 ? part.toUpperCase() : part))
     .join(isMac ? '' : '+');
 }
 

@@ -74,7 +74,7 @@ test('one drag is one undo step', async ({ page }) => {
   const moved = await boxOf(page, TITLE);
   expect(moved.left).not.toBe(before.left);
 
-  await page.locator('.os-toolbar button[title^="Undo"]').click();
+  await page.locator('.os-toolbar').getByRole('button', { name: 'Undo' }).click();
 
   const restored = await boxOf(page, TITLE);
   expect(restored.left).toBeCloseTo(before.left, 5);
@@ -107,10 +107,16 @@ test('a marquee selects several elements and they transform as a group', async (
   expect(after.title.left - before.title.left).toBeCloseTo(after.sub.left - before.sub.left, 3);
 });
 
+/** Resetting lives in the header's deck menu now, not on a button of its own. */
+async function resetDeck(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Deck menu' }).click();
+  await page.getByRole('menuitem', { name: /Reset this deck/ }).click();
+}
+
 test('the deck survives a reload when persistence is on', async ({ page }) => {
   await page.goto('/#/edit');
   await page.waitForSelector(TITLE);
-  await page.getByRole('button', { name: 'Reset to fixture' }).click();
+  await resetDeck(page);
   await page.waitForSelector(TITLE);
 
   const before = await boxOf(page, TITLE);

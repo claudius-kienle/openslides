@@ -6,7 +6,20 @@
  * Plain CSS on purpose: the editor is embeddable, so it must not require the
  * host to run a particular stylesheet toolchain.
  */
-.os-editor {
+/*
+ * The palette is declared on the editor *and* on every surface Radix portals to
+ * `document.body` — menus, popovers, tooltips, dialogs. A portalled node is not
+ * a descendant of `.os-editor`, so it inherits none of these variables, and a
+ * dialog whose `background: var(--os-panel)` resolves to nothing is a
+ * transparent dialog. Declaring them on `:root` would fix it too, and would mean
+ * an embeddable component quietly redefining variables in its host's page.
+ */
+.os-editor,
+.os-menu,
+.os-popover,
+.os-tooltip,
+.os-dialog,
+.os-dialog__overlay {
   --os-bg: #0b0d12;
   --os-panel: #0f1117;
   --os-line: #1e2430;
@@ -15,7 +28,9 @@
   --os-accent: #38bdf8;
   --os-control: #1a2130;
   --os-control-line: #2a3446;
+}
 
+.os-editor {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -40,8 +55,8 @@
 .os-toolbar {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 7px 12px;
+  gap: 6px;
+  padding: 6px 10px;
   border-bottom: 1px solid var(--os-line);
   background: var(--os-panel);
   flex: none;
@@ -49,34 +64,62 @@
 .os-toolbar__group {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
 }
 .os-toolbar__spacer { flex: 1; }
+.os-toolbar__separator {
+  width: 1px;
+  align-self: stretch;
+  margin: 2px 4px;
+  background: var(--os-line);
+}
 .os-toolbar__label {
-  min-width: 44px;
+  min-width: 46px;
   text-align: center;
   color: var(--os-muted);
   font-variant-numeric: tabular-nums;
 }
+.os-toolbar__zoom .os-toolbar__label {
+  /* The percentage is also the menu trigger, so it has to look pressable. */
+  background: none;
+  border: none;
+  padding: 4px 2px;
+}
+.os-toolbar__zoom .os-toolbar__label:hover { color: var(--os-text); background: none; }
 
 .os-editor button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  background: var(--os-control);
-  border: 1px solid var(--os-control-line);
+  justify-content: center;
+  gap: 6px;
+  /* Toolbar buttons are quiet by default and answer on hover: a row of twenty
+     outlined boxes reads as a wall rather than as a set of choices. */
+  background: transparent;
+  border: 1px solid transparent;
   color: inherit;
   border-radius: 6px;
+  min-height: 28px;
   padding: 4px 8px;
   cursor: pointer;
   font: inherit;
 }
-.os-editor button:hover:not(:disabled) { background: #232c3e; }
+.os-editor button:hover:not(:disabled) { background: var(--os-control); }
+.os-editor button:focus-visible {
+  outline: 2px solid var(--os-accent);
+  outline-offset: -1px;
+}
 .os-editor button:disabled { opacity: 0.35; cursor: default; }
+/* Pressed toggles — bold, alignment — need to read as *on*, not as hovered. */
+.os-editor button[data-active] {
+  background: var(--os-control);
+  border-color: var(--os-control-line);
+  color: #e2e8f0;
+}
 .os-editor .os-button--primary {
   background: #1d4ed8;
   border-color: #2563eb;
   color: #eff6ff;
+  font-weight: 500;
 }
 .os-editor .os-button--primary:hover:not(:disabled) { background: #2563eb; }
 
@@ -465,3 +508,198 @@
   top: 14px;
   left: 10px;
 }
+
+/* --- formatting bar ------------------------------------------------------ */
+/*
+ * The contextual row. It keeps its height whatever it is showing, so switching
+ * between a selection and a caret never moves the canvas underneath.
+ */
+.os-formatbar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  min-height: 34px;
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--os-line);
+  background: var(--os-bg);
+}
+.os-formatbar__group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.os-formatbar__separator {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 6px;
+  background: var(--os-line);
+}
+.os-formatbar__spacer { flex: 1; }
+.os-formatbar__hint {
+  color: var(--os-muted);
+  font-size: 12px;
+}
+.os-formatbar__label {
+  color: var(--os-muted);
+  text-transform: capitalize;
+  padding: 0 4px;
+}
+.os-formatbar__pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--os-muted);
+  padding: 0 4px;
+}
+.os-formatbar__block {
+  min-width: 120px;
+  justify-content: space-between !important;
+  border-color: var(--os-control-line) !important;
+  background: var(--os-control) !important;
+}
+
+/* --- tooltips ------------------------------------------------------------ */
+/*
+ * Most chrome here is a 14px glyph, so the tooltip is the label. It carries the
+ * shortcut too — that is how the shortcuts get learned.
+ */
+.os-tooltip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f8fafc;
+  color: #0f172a;
+  border-radius: 5px;
+  padding: 4px 8px;
+  font: 12px/1.3 ui-sans-serif, system-ui, sans-serif;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.35);
+  z-index: 60;
+}
+.os-tooltip__shortcut {
+  color: #64748b;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- dialog -------------------------------------------------------------- */
+.os-dialog__overlay {
+  position: fixed;
+  inset: 0;
+  background: rgb(2 6 23 / 0.6);
+  z-index: 70;
+}
+.os-dialog {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(680px, calc(100vw - 48px));
+  max-height: min(78vh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--os-panel);
+  color: var(--os-text);
+  border: 1px solid var(--os-line);
+  border-radius: 10px;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
+  font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+  z-index: 71;
+}
+.os-dialog__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--os-line);
+  font-size: 14px;
+  font-weight: 600;
+}
+.os-dialog__body {
+  overflow-y: auto;
+  padding: 14px;
+  columns: 2;
+  column-gap: 28px;
+}
+.os-shortcuts__group {
+  break-inside: avoid;
+  margin-bottom: 16px;
+}
+.os-shortcuts__group h3 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--os-muted);
+}
+.os-shortcuts__row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.os-shortcuts__row kbd {
+  background: var(--os-control);
+  border: 1px solid var(--os-control-line);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font: 11px/1.6 ui-monospace, SFMono-Regular, monospace;
+  color: #e2e8f0;
+  white-space: nowrap;
+}
+
+/* --- empty slide --------------------------------------------------------- */
+/*
+ * Drawn over an empty stage, never in the presentation: chrome only, and gone
+ * the moment the slide has anything on it.
+ */
+.os-empty-slide {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* The stage below still owns clicks; only the card opts back in. */
+  pointer-events: none;
+}
+/*
+ * A card rather than bare text: the slide behind this can be any colour the
+ * deck likes, including white, and a hint nobody can read is worse than no hint.
+ */
+.os-empty-slide__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 22px;
+  border-radius: 10px;
+  border: 1px solid var(--os-control-line);
+  background: rgb(15 17 23 / 0.92);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  text-align: center;
+  pointer-events: auto;
+}
+.os-empty-slide__title {
+  margin: 0;
+  font-size: 15px;
+  color: #e2e8f0;
+}
+.os-empty-slide__hint {
+  margin: 0 0 8px;
+  color: var(--os-muted);
+}
+.os-empty-slide__actions {
+  display: flex;
+  gap: 6px;
+}
+.os-empty-slide__actions button { border-color: var(--os-control-line); }
+
+/* The add-slide card at the end of the list; a target, not a toolbar button. */
+.os-slides__add {
+  justify-content: center;
+  width: 100%;
+  padding: 10px 0 !important;
+  border: 1px dashed var(--os-control-line) !important;
+  color: var(--os-muted);
+}
+.os-slides__add:hover { color: var(--os-text); }

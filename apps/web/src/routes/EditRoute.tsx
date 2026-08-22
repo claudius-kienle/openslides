@@ -4,6 +4,7 @@ import { collabRoom, deckKey } from '../deck-store.ts';
 import { useHashParams } from '../hash.ts';
 import { loadIdentity } from '../identity.ts';
 import { useFixtureStore } from '../use-store.ts';
+import { EditorHeader } from './EditorHeader.tsx';
 
 /**
  * The editor, on a document that persists locally. Collaboration is the same
@@ -33,25 +34,14 @@ export function EditRoute() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-none items-center gap-3 border-b border-[#1e2430] px-4 py-1.5 text-xs text-slate-500">
-        <span>{fresh ? 'throwaway document · nothing is saved' : 'persisted locally · edits survive reload'}</span>
-        {room && (
-          <span className="text-slate-400">
-            collaborating in <span className="text-slate-200">{room}</span> as{' '}
-            <span style={{ color: user.colour }}>{user.name}</span>
-          </span>
-        )}
-        <button
-          type="button"
-          className="rounded border border-[#2a3446] px-2 py-0.5 hover:text-slate-200"
-          onClick={() => {
-            indexedDB.deleteDatabase(key);
-            window.location.reload();
-          }}
-        >
-          Reset to fixture
-        </button>
-      </div>
+      <EditorHeader
+        store={store}
+        deckName={params.get('deck')}
+        storageKey={key}
+        ephemeral={fresh}
+        room={room}
+        user={user}
+      />
       <div className="min-h-0 flex-1">
         <DeckEditor store={store} user={room ? user : null} />
       </div>

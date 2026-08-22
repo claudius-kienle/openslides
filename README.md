@@ -108,6 +108,22 @@ with a drag-to-reorder panel; auto-animate pairing across slides;
 syntax-highlighted code; and, in a shared room, collaborators' avatars, their
 selections and their cursors.
 
+The chrome is shaped the way people already expect a slide editor to be shaped,
+because a first-time user should not have to be told anything:
+
+- **A contextual formatting row** under the toolbar — block level, bold/italic/
+  underline/strike/code, links, alignment, lists — that follows the caret. Rich
+  text existed a round earlier, but the only way to reach it was to guess that
+  ⌘B worked inside a text box.
+- **Text, Image and Shape are buttons**, not entries in a menu called "Insert".
+- **An empty slide says so** and offers to put something on it.
+- **Every icon has a tooltip carrying its shortcut**, and `?` opens a sheet
+  generated from the command table — so the shortcuts teach themselves and the
+  sheet cannot go stale.
+- The application's own header carries the deck's name and a **Present** button.
+  There is no navigation bar: `#/parity` is a test harness and no longer the
+  second link a user sees.
+
 Three things worth knowing about how that is built:
 
 **One command table.** `packages/editor/src/commands.ts` defines every action
@@ -121,6 +137,14 @@ already in `packages/core/src/ops.ts`: grouping and fragments are
 of `element.insert`. Authoring logic lives in `packages/core` as pure functions
 over a slide (`groups.ts`, `align.ts`, `clipboard.ts`, `fragments.ts`) and is
 tested by applying the ops it emits.
+
+**The chrome is unstyled primitives plus plain CSS.** Menus, tooltips, dialogs,
+toolbars and toggle groups are Radix, which is where keyboard navigation, focus
+trapping and ARIA roles come from — none of that is worth hand-rolling, and all
+of it is worth having. What Radix does not bring is styling, which matters here:
+`packages/editor` ships plain CSS so that embedding it does not oblige the host
+to run a particular stylesheet toolchain. That rules out Tailwind-based component
+kits for the editor itself, whatever they do for the shell around it.
 
 **Highlighting is part of rendering, not a reveal plugin.** reveal's highlight.js
 plugin would style code in present mode only — exactly the drift the parity test
