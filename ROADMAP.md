@@ -68,6 +68,45 @@ in which each item stops being optional for a real user.
 
 ## Next
 
+### Round 5 — a usable MVP
+
+Three things have to work before any of the rest is worth having: a deck can be
+written, it can be written by several people at once, and it can be presented.
+Each of the three has a hole in it, and most of the holes are small.
+
+- [ ] **Collaboration that survives a second machine.** The socket URL falls
+      back to `ws://127.0.0.1:1234`, so a second PC opening the first one's
+      address connects to *its own* localhost and silently stays local. The fix
+      is to derive it from the page's origin and proxy `/collab` the way `/api`
+      is already proxied — the socket stops being separately configured.
+- [ ] **An origin to deploy to.** `apps/collab` answers `/api/*` and nothing
+      else, so a built `apps/web` has nowhere to live. Serving it from the same
+      process makes the app, the API and the socket one URL.
+- [ ] **Present from the slide you are on.** `PresentationEngine.mount` already
+      takes a `slideIndex`; the route does not pass one, so presenting always
+      starts at slide one.
+- [ ] **A presentation that does not flash.** Every remote keystroke replaces
+      the whole `<section>` list and re-syncs reveal. Debouncing, and skipping
+      the sync when the rendered HTML is unchanged, is the whole fix.
+- [ ] **A keyboard path into the canvas.** Double-click is the only way into a
+      text box and there is no way to reach an element without a mouse. Enter
+      and F2 to edit, Tab to cycle, and a new text box that is already focused.
+- [ ] **The shortcuts people try first.** ⌘S (which currently opens the
+      browser's save dialog), ⌘0 and ⌘± for zoom, ↑/↓ between slides, F5 to
+      present, ⌘B/⌘I outside a text box, `t` and `s` to insert. All of them are
+      rows in `packages/editor/src/commands.ts`, which the shortcut sheet, the
+      tooltips and the context menu already read.
+- [ ] **A canvas that can be zoomed into.** The toolbar offers 200% and the
+      viewport is `overflow: hidden`, so everything past "fit" is clipped with
+      no way to pan.
+- [ ] **A clipboard that leaves the tab.** `copy` writes to the system
+      clipboard and `paste` never reads it, and nothing listens for a paste —
+      so text from outside the application cannot be pasted at all.
+- [ ] **Images that exist.** The Image button inserts an element with an empty
+      `src`; the only way to fill it is to type a URL into the inspector.
+      Upload, drag-and-drop and paste, against deck-scoped storage on the
+      server.
+
 ### Getting a deck out of the browser
 
 Today a deck lives in one browser profile plus, optionally, one collab server.
@@ -131,6 +170,25 @@ That is the sharpest remaining limit.
 - [ ] **Follow mode.** Presence already carries the peer's slide; this is
       subscribing to it.
 
+### Audience interaction
+
+Both of these need something the product does not have yet: a way for someone
+who is *not* a member of a deck to reach a presentation while it is running —
+an anonymous share link, plus a presentation session that knows which slide is
+live. And neither votes nor questions are document content. They have to
+persist, and they must never land in a collaborator's undo stack, which is the
+argument already made for comments: their own table on the server, not a place
+in the CRDT.
+
+- [ ] **Polls.** The poll itself is one more key in the three element
+      registries, holding a question and its options — the tallies are not in
+      the deck. Presenting draws the element, the audience votes from the link,
+      and the counts arrive over the socket that already exists.
+- [ ] **Q&A during presentations.** Not an element at all: an overlay in
+      present mode and a queue in the session, with a moderation view for
+      whoever is speaking. It needs the audience channel and nothing from the
+      document.
+
 ### Operations
 
 - [ ] **CI.** `typecheck`, `test`, `test:e2e` on every push. All three are
@@ -152,7 +210,3 @@ That is the sharpest remaining limit.
       selecting an element.
 - [ ] **Mobile and tablet.** Currently unconsidered — the editor assumes a
       pointer and a wide window.
-
-
-- [ ] **Polls**
-- [ ] **Q&A during presentations**
