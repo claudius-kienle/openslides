@@ -7,9 +7,12 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { useDeck, useCurrentSlide, useEditor, useUI } from './context.tsx';
+import { useCanvasNavigation } from './canvas-navigation.ts';
+import { insertElement } from './commands.ts';
+import { useDeck, useCurrentSlide, useEditor, useCommandContext, useUI } from './context.tsx';
 import { defaultElementViews, type ElementViewRegistry } from './elements/index.tsx';
 import { EmptySlideHint } from './EmptySlideHint.tsx';
 import { MarqueeLayer } from './MarqueeLayer.tsx';
@@ -126,6 +129,7 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
   }, []);
 
   usePublishCursor(chrome ? frame : null, zoom);
+  useCanvasNavigation(chrome ? viewport : null, ui);
 
   const applyOps = useCallback(
     (ops: DeckOp[], coalesceKey: string) => store.apply(ops, { coalesceKey }),
@@ -150,6 +154,24 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
       ui.getState().setEditingElement(elementId);
     },
     [slide, ui, readOnly],
+  );
+
+  /**
+   * Double-clicking empty slide is how a text box is made in every editor that
+   * has one, and it is the only insertion that says *where*: the box lands
+   * under the pointer rather than in the middle of the slide, already open for
+   * typing.
+   */
+  const commandContext = useCommandContext();
+  const onStageDoubleClick = useCallback(
+    (event: ReactMouseEvent) => {
+      if (readOnly || event.target !== event.currentTarget || zoom <= 0) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      insertElement(commandContext, 'text', {}, {
+        at: { x: (event.clientX - rect.left) / zoom, y: (event.clientY - rect.top) / zoom },
+      });
+    },
+    [commandContext, readOnly, zoom],
   );
 
   // A click that reaches the stage itself hit nothing: clear the selection.
@@ -180,6 +202,7 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
           editingElementId={editingElementId}
           registerNode={nodeRef}
           onStagePointerDown={onStagePointerDown}
+          onStageDoubleClick={chrome ? onStageDoubleClick : undefined}
           onElementDoubleClick={chrome ? onElementDoubleClick : undefined}
         />
         {chrome && (

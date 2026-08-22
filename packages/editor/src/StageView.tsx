@@ -1,6 +1,11 @@
 import { planSlide } from '@openslides/render';
 import type { Deck, Slide } from '@openslides/schema';
-import { useMemo, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  useMemo,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { defaultElementViews, type ElementViewRegistry } from './elements/index.tsx';
 
 /**
@@ -23,6 +28,8 @@ export interface StageViewProps {
   /** Collects element nodes for the transform layer; omitted for thumbnails. */
   registerNode?: (id: string) => (node: HTMLElement | null) => void;
   onStagePointerDown?: (event: ReactPointerEvent) => void;
+  /** Double-click on empty stage — where a new text box goes. */
+  onStageDoubleClick?: (event: ReactMouseEvent) => void;
   /** Double-click is how a text box is entered; the canvas decides what that means. */
   onElementDoubleClick?: (elementId: string) => void;
   className?: string;
@@ -42,6 +49,7 @@ export function StageView({
   editingElementId = null,
   registerNode,
   onStagePointerDown,
+  onStageDoubleClick,
   onElementDoubleClick,
   className,
   inert = false,
@@ -71,6 +79,7 @@ export function StageView({
              person with the inspector open — say which slide is on screen. */
           data-slide-id={slide.id}
           onPointerDown={onStagePointerDown}
+          onDoubleClick={onStageDoubleClick}
         >
           {plan.elements.map((elementPlan, index) => {
             const element = slide.elements[index];

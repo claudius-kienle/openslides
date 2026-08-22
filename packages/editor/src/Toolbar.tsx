@@ -1,4 +1,5 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
+import { useEffect, useState } from 'react';
 import type { ElementType } from '@openslides/schema';
 import {
   ChevronDown,
@@ -24,6 +25,7 @@ import { useCommandContext, useDeck, useEditor, useUI } from './context.tsx';
 import { ELEMENT_LABELS, INSERTABLE_TYPES } from './panels/inspector/registry.tsx';
 import { Avatars } from './presence/Avatars.tsx';
 import { Bar, BarSeparator, ToolbarButton } from './ui/ToolbarButton.tsx';
+import { ZOOM_STEPS } from './zoom.ts';
 
 const TYPE_ICONS: Record<ElementType, typeof Type> = {
   text: Type,
@@ -41,8 +43,6 @@ const TYPE_ICONS: Record<ElementType, typeof Type> = {
  * editor has text boxes.
  */
 const PRIMARY_INSERTS: ElementType[] = ['text', 'image', 'shape'];
-
-const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2];
 
 /**
  * The default chrome. Hosts embedding the editor can replace it wholesale
@@ -156,12 +156,13 @@ export function Toolbar() {
 
       <span className="os-toolbar__spacer" />
 
+      <SavedNote />
       <Avatars />
 
       <div className="os-toolbar__group os-toolbar__zoom">
-        <ToolbarButton label="Zoom out" onClick={() => ui.getState().setZoom(stepZoom(zoom, -1))}>
+        <ToolbarCommand id="zoomOut" label="Zoom out">
           <Minus size={14} />
-        </ToolbarButton>
+        </ToolbarCommand>
         <Dropdown.Root>
           <Dropdown.Trigger asChild>
             <button type="button" className="os-toolbar__label" aria-label="Zoom">
@@ -172,7 +173,7 @@ export function Toolbar() {
             <Dropdown.Content className="os-menu" sideOffset={6} align="end">
               <Dropdown.Item
                 className="os-menu__item"
-                onSelect={() => ui.getState().setZoom(zoom, 'fit')}
+                onSelect={() => runCommand('zoomFit', context)}
               >
                 <span>Fit to window</span>
               </Dropdown.Item>
@@ -188,9 +189,9 @@ export function Toolbar() {
             </Dropdown.Content>
           </Dropdown.Portal>
         </Dropdown.Root>
-        <ToolbarButton label="Zoom in" onClick={() => ui.getState().setZoom(stepZoom(zoom, 1))}>
+        <ToolbarCommand id="zoomIn" label="Zoom in">
           <Plus size={14} />
-        </ToolbarButton>
+        </ToolbarCommand>
       </div>
 
       <BarSeparator className="os-toolbar__separator" />
@@ -208,10 +209,33 @@ export function Toolbar() {
   );
 }
 
-/** Moves to the next preset in `direction`, so the buttons feel like a scale. */
-function stepZoom(zoom: number, direction: 1 | -1): number {
-  const sorted = direction > 0 ? ZOOM_STEPS : [...ZOOM_STEPS].reverse();
-  return sorted.find((step) => (direction > 0 ? step > zoom + 0.01 : step < zoom - 0.01)) ?? zoom;
+/**
+ * The answer to ⌘S.
+ *
+ * It appears when the key is pressed and fades on its own, because the fact it
+ * states is permanent: there is no save step, and a person who has just been
+ * stopped from saving deserves to be told why rather than left wondering
+ * whether the keystroke did anything.
+ */
+const SAVED_NOTE_MS = 2400;
+
+function SavedNote() {
+  const savedAt = useUI((s) => s.savedAt);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (!savedAt) return;
+    setVisible(true);
+    const timer = setTimeout(() => setVisible(false), SAVED_NOTE_MS);
+    return () => clearTimeout(timer);
+  }, [savedAt]);
+
+  if (!visible) return null;
+  return (
+    <span className="os-toolbar__note" role="status">
+      Saved — changes save themselves
+    </span>
+  );
 }
 
 function ToolbarCommand({

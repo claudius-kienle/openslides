@@ -49,6 +49,7 @@ export const TextElementView: FC<ElementViewProps<'text'>> = (props) => {
   const { plan, editing, slideId, element } = props;
   const { store, ui } = useEditor();
   const editingElementId = useUI((s) => s.editingElementId);
+  const editingSelection = useUI((s) => s.editingSelection);
 
   if (!editing || editingElementId !== element.id) return <PlanElementView {...props} />;
 
@@ -57,6 +58,7 @@ export const TextElementView: FC<ElementViewProps<'text'>> = (props) => {
       <RichText
         handle={store.textHandle(slideId, element.id)}
         editing
+        select={editingSelection}
         onExit={() => ui.getState().setEditingElement(null)}
       />
     </div>

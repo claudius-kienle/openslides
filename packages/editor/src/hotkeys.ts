@@ -28,6 +28,9 @@ const KEY_LABELS: Record<string, string> = {
   pageup: 'PgUp',
   escape: 'Esc',
   space: 'Space',
+  tab: 'Tab',
+  f2: 'F2',
+  f5: 'F5',
 };
 
 /** `mod` is ⌘ on macOS and Ctrl everywhere else. */
@@ -42,10 +45,19 @@ export function formatShortcut(shortcut: string): string {
     .join(isMac ? '' : '+');
 }
 
-const bindings = new Map<string, CommandId>();
+/**
+ * One combo may name several commands, and the first available one runs.
+ *
+ * That is what lets ↑ nudge the selected element and, with nothing selected,
+ * move to the previous slide — two honest commands with honest labels, rather
+ * than one command whose name has to lie about half of what it does. Order is
+ * declaration order in the table, so the more specific command is listed first.
+ */
+const bindings = new Map<string, CommandId[]>();
 for (const [id, command] of commandEntries()) {
   for (const shortcut of command.shortcut?.split(',') ?? []) {
-    bindings.set(normalise(shortcut.trim()), id);
+    const combo = normalise(shortcut.trim());
+    bindings.set(combo, [...(bindings.get(combo) ?? []), id]);
   }
 }
 
@@ -87,19 +99,20 @@ export function useHotkeys(context: CommandContext, enabled = true): void {
       }
       if (isTypingTarget(event.target)) return;
 
-      const id = bindings.get(comboOf(event));
-      if (!id) return;
+      const candidates = bindings.get(comboOf(event));
+      if (!candidates) return;
 
-      const command = getCommand(id);
-      if (!isAvailable(command, context)) {
-        // Still swallow the browser default: ⌘D should never bookmark the page
-        // just because nothing is selected.
-        event.preventDefault();
-        return;
-      }
+      // Clipboard keys belong to the browser: it answers them with an event
+      // that carries the clipboard itself, and intercepting the keystroke is
+      // exactly how that event stops arriving. See `Command.native`.
+      if (candidates.every((candidate) => getCommand(candidate).native)) return;
 
+      const id = candidates.find((candidate) => isAvailable(getCommand(candidate), context));
+      // Swallow the browser default either way: ⌘D should never bookmark the
+      // page just because nothing is selected, and ⌘S should never offer to
+      // save the document as a file.
       event.preventDefault();
-      runCommand(id, context);
+      if (id) runCommand(id, context);
     };
 
     window.addEventListener('keydown', onKeyDown);

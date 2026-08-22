@@ -20,9 +20,10 @@ import {
   Trash2,
   Underline as UnderlineIcon,
 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { getCommand, isAvailable, runCommand, type CommandId } from '../commands.ts';
 import { useCommandContext, useUI } from '../context.tsx';
+import { formatShortcut } from '../hotkeys.ts';
 import { ColorSwatch } from '../panels/inspector/fields.tsx';
 import { usePatch } from '../panels/inspector/usePatch.ts';
 import { useActiveTextEditor } from '../text/active-editor.tsx';
@@ -62,7 +63,7 @@ export function FormatBar() {
 function EmptyHint() {
   return (
     <span className="os-formatbar__hint">
-      Click an element to format it · double-click text to edit it · press ? for shortcuts
+      Click an element to format it · press T for a text box · press ? for shortcuts
     </span>
   );
 }
@@ -223,7 +224,7 @@ function TextControls() {
       </ToolbarButton>
 
       <span className="os-formatbar__spacer" />
-      <span className="os-formatbar__hint">Esc to finish editing</span>
+      <span className="os-formatbar__hint">{formatShortcut('mod+k')} to link · Esc to finish editing</span>
     </>
   );
 }
@@ -240,6 +241,27 @@ function LinkButton() {
   const { editor } = useActiveTextEditor();
   const [href, setHref] = useState('');
   const [open, setOpen] = useState(false);
+
+  /*
+   * ⌘K, from inside the text box.
+   *
+   * The editor's own keyboard handler never sees it — a focused text box owns
+   * every key — so the shortcut is bound where the caret is. Without it the
+   * only way to make a link is to notice a small chain icon in the bar.
+   */
+  useEffect(() => {
+    if (!editor) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey)) return;
+      event.preventDefault();
+      setHref((editor.getAttributes('link').href as string | undefined) ?? '');
+      setOpen(true);
+    };
+    const dom = editor.view.dom;
+    dom.addEventListener('keydown', onKeyDown);
+    return () => dom.removeEventListener('keydown', onKeyDown);
+  }, [editor]);
+
   if (!editor) return null;
 
   const apply = (): void => {
@@ -258,7 +280,7 @@ function LinkButton() {
       }}
     >
       <Popover.Trigger asChild>
-        <ToolbarButton label="Link" active={editor.isActive('link')}>
+        <ToolbarButton label="Link" shortcut="mod+k" active={editor.isActive('link')}>
           <Link2 size={14} />
         </ToolbarButton>
       </Popover.Trigger>
@@ -380,7 +402,7 @@ function ElementControls() {
 
       <span className="os-formatbar__spacer" />
       {primary?.type === 'text' && elements.length === 1 && (
-        <span className="os-formatbar__hint">Double-click the box to edit its text</span>
+        <span className="os-formatbar__hint">Press ↵ or double-click to edit the text</span>
       )}
     </>
   );

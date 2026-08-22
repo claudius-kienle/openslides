@@ -3,6 +3,7 @@ import {
   alignOps,
   canGroup,
   canUngroup,
+  cycleSelection,
   distributeOps,
   duplicateOps,
   expandSelection,
@@ -30,6 +31,7 @@ import {
   type Slide,
 } from '@openslides/schema';
 import type { EditorHost } from './context.tsx';
+import { MAX_ZOOM, MIN_ZOOM, stepZoom } from './zoom.ts';
 import type { UIStore } from './ui-state.ts';
 
 /**
@@ -62,6 +64,17 @@ export interface Command {
   label: string;
   /** react-hotkeys-hook syntax; `mod` is ⌘ on macOS and Ctrl elsewhere. */
   shortcut?: string;
+  /**
+   * The browser delivers this one itself, so the keyboard handler must keep its
+   * hands off the keystroke.
+   *
+   * Clipboard is the whole of the category: pressing ⌘C fires a `copy` event
+   * carrying the one thing a keydown handler cannot obtain — a clipboard it is
+   * allowed to write to, and on paste, read from. Swallowing the keystroke to
+   * run the command "properly" is what stops that event ever being fired.
+   * The shortcut stays declared here so the sheet and the menus still show it.
+   */
+  native?: boolean;
   group: 'edit' | 'arrange' | 'slide' | 'effects' | 'view';
   enabled(context: CommandContext): boolean;
   run(context: CommandContext): void;
@@ -108,6 +121,47 @@ function placed(element: Element, deck: Deck, slide: Slide): Element {
   }
 
   return { ...element, x, y } as Element;
+}
+
+function isBold(weight: number | string | undefined): boolean {
+  if (weight === undefined) return false;
+  return typeof weight === 'number' ? weight >= 600 : weight === 'bold' || Number(weight) >= 600;
+}
+
+function patchTextStyle(context: CommandContext, style: Partial<Element['style']>): void {
+  const { slide } = context;
+  if (!slide) return;
+  apply(
+    context,
+    selectedElements(context)
+      .filter((el) => el.type === 'text')
+      .map((el) => ({
+        kind: 'element.patch',
+        slideId: slide.id,
+        elementId: el.id,
+        patch: { style: { ...el.style, ...style } },
+      })),
+  );
+}
+
+/**
+ * Zoom, in the steps the toolbar offers, so the keyboard and the menu cannot
+ * disagree about what one press is worth.
+ */
+function zoomCommand(label: string, direction: 1 | -1, shortcut: string): Command {
+  return {
+    label,
+    shortcut,
+    group: 'view',
+    enabled: (context) => {
+      const { zoom } = context.ui.getState();
+      return direction === 1 ? zoom < MAX_ZOOM : zoom > MIN_ZOOM;
+    },
+    run: (context) => {
+      const { zoom, setZoom } = context.ui.getState();
+      setZoom(stepZoom(zoom, direction));
+    },
+  };
 }
 
 function alignCommand(edge: AlignEdge, label: string): Command {
@@ -214,6 +268,7 @@ export const commands = {
   copy: {
     label: 'Copy',
     shortcut: 'mod+c',
+    native: true,
     group: 'edit',
     enabled: hasSelection,
     run: (context) => {
@@ -229,6 +284,7 @@ export const commands = {
   cut: {
     label: 'Cut',
     shortcut: 'mod+x',
+    native: true,
     group: 'edit',
     enabled: hasSelection,
     run: (context) => {
@@ -240,6 +296,7 @@ export const commands = {
   paste: {
     label: 'Paste',
     shortcut: 'mod+v',
+    native: true,
     group: 'edit',
     enabled: (context) => context.ui.getState().clipboard !== null && context.slide !== undefined,
     run: (context) => {
@@ -367,17 +424,137 @@ export const commands = {
   },
   nextSlide: {
     label: 'Next slide',
-    shortcut: 'pagedown',
+    // The arrows nudge a selected element and move between slides when nothing
+    // is selected — the handler runs whichever command is available.
+    shortcut: 'pagedown, down',
     group: 'slide',
     enabled: (context) => slideIndex(context) < context.deck.slides.length - 1,
     run: (context) => goToSlide(context, slideIndex(context) + 1),
   },
   previousSlide: {
     label: 'Previous slide',
-    shortcut: 'pageup',
+    shortcut: 'pageup, up',
     group: 'slide',
     enabled: (context) => slideIndex(context) > 0,
     run: (context) => goToSlide(context, slideIndex(context) - 1),
+  },
+
+  editText: {
+    label: 'Edit text',
+    // Enter is what a table of contents, a spreadsheet and every other editor
+    // use for "open the thing I have selected"; F2 is the same idea from the
+    // other half of the world.
+    shortcut: 'enter, f2',
+    group: 'edit',
+    enabled: (context) => {
+      const [element] = selectedElements(context);
+      return (
+        context.selection.length === 1 && element?.type === 'text' && !element.locked
+      );
+    },
+    run: (context) => {
+      const [element] = selectedElements(context);
+      if (element) context.ui.getState().setEditingElement(element.id);
+    },
+  },
+
+  selectNext: {
+    label: 'Select next element',
+    shortcut: 'tab',
+    group: 'edit',
+    enabled: (context) => (context.slide?.elements.length ?? 0) > 0,
+    run: (context) => {
+      if (!context.slide) return;
+      context.ui.getState().setSelection(cycleSelection(context.slide, context.selection, 1));
+    },
+  },
+  selectPrevious: {
+    label: 'Select previous element',
+    shortcut: 'shift+tab',
+    group: 'edit',
+    enabled: (context) => (context.slide?.elements.length ?? 0) > 0,
+    run: (context) => {
+      if (!context.slide) return;
+      context.ui.getState().setSelection(cycleSelection(context.slide, context.selection, -1));
+    },
+  },
+
+  insertText: {
+    label: 'Insert text',
+    shortcut: 't',
+    group: 'edit',
+    enabled: (context) => context.slide !== undefined,
+    run: (context) => insertElement(context, 'text'),
+  },
+  insertShape: {
+    label: 'Insert shape',
+    shortcut: 's',
+    group: 'edit',
+    enabled: (context) => context.slide !== undefined,
+    run: (context) => insertElement(context, 'shape'),
+  },
+  insertImage: {
+    label: 'Insert image',
+    shortcut: 'i',
+    group: 'edit',
+    enabled: (context) => context.slide !== undefined,
+    run: (context) => insertElement(context, 'image'),
+  },
+
+  /*
+   * Bold and italic outside a text box.
+   *
+   * Inside one they belong to ProseMirror and never reach here — the handler
+   * leaves typing targets alone. Selected on the canvas, the same keys mean the
+   * whole element, which is `style` rather than markup, and therefore something
+   * both renderers already draw.
+   */
+  toggleBold: {
+    label: 'Bold',
+    shortcut: 'mod+b',
+    group: 'edit',
+    enabled: (context) => selectedElements(context).some((el) => el.type === 'text'),
+    run: (context) => {
+      const bold = selectedElements(context).some(
+        (el) => el.type === 'text' && !isBold(el.style.fontWeight),
+      );
+      patchTextStyle(context, { fontWeight: bold ? 700 : 400 });
+    },
+  },
+  toggleItalic: {
+    label: 'Italic',
+    shortcut: 'mod+i',
+    group: 'edit',
+    enabled: (context) => selectedElements(context).some((el) => el.type === 'text'),
+    run: (context) => {
+      const italic = selectedElements(context).some(
+        (el) => el.type === 'text' && el.style.fontStyle !== 'italic',
+      );
+      patchTextStyle(context, { fontStyle: italic ? 'italic' : 'normal' });
+    },
+  },
+
+  zoomIn: zoomCommand('Zoom in', 1, 'mod+='),
+  zoomOut: zoomCommand('Zoom out', -1, 'mod+-'),
+  zoomFit: {
+    label: 'Zoom to fit',
+    shortcut: 'mod+0',
+    group: 'view',
+    enabled: () => true,
+    run: (context) => context.ui.getState().setZoom(context.ui.getState().zoom, 'fit'),
+  },
+
+  save: {
+    label: 'Save',
+    shortcut: 'mod+s',
+    // `view`, because it changes nothing — and a reader pressing ⌘S deserves
+    // the same answer as anyone else rather than the browser's file dialog.
+    group: 'view',
+    enabled: () => true,
+    // Everything is already saved: the document is a CRDT in this browser's
+    // storage before it is anywhere else. The keystroke is caught to say so —
+    // and, more usefully, to stop the browser offering to save the page.
+    run: (context) => context.ui.getState().flashSaved(),
   },
 
   present: {
@@ -466,18 +643,44 @@ export function isAvailable(command: Command, context: CommandContext): boolean 
 // insertion is parameterised, so it is a function rather than a table entry
 // ---------------------------------------------------------------------------
 
+export interface InsertOptions {
+  /** Logical centre for the new element. Omitted, it lands in the middle. */
+  at?: { x: number; y: number };
+  /**
+   * Whether a text box opens for typing. True by default, because that is what
+   * inserting one is for — false when the text is already known, as it is for a
+   * paste.
+   */
+  edit?: boolean;
+}
+
 export function insertElement(
   context: CommandContext,
   type: ElementType,
   init: Partial<Element> = {},
+  { at, edit = true }: InsertOptions = {},
 ): void {
   if (context.readOnly) return;
   const { slide } = context;
   if (!slide) return;
 
-  const element = placed(createElement(type, init as never), context.deck, slide);
+  const created = createElement(type, init as never);
+  const element = at
+    ? ({ ...created, x: Math.round(at.x - created.w / 2), y: Math.round(at.y - created.h / 2) } as Element)
+    : placed(created, context.deck, slide);
+
   context.store.apply([{ kind: 'element.insert', slideId: slide.id, element }]);
   context.ui.getState().setSelection([element.id]);
+
+  /*
+   * A new text box opens for typing, with its placeholder selected.
+   *
+   * Inserting one used to leave an unfocused box reading "Text" in the middle
+   * of the slide, and the only way in was to know that double-clicking it
+   * worked. Adding text is one gesture in every other editor, and it is one
+   * here now — press `t` and type.
+   */
+  if (type === 'text' && edit) context.ui.getState().setEditingElement(element.id, 'all');
 }
 
 export function pasteInto(context: CommandContext, slide: Slide, payload: string): void {

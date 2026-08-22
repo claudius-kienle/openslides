@@ -6,6 +6,7 @@ import { Canvas, type CanvasProps } from './Canvas.tsx';
 import { CanvasContextMenu } from './ContextMenu.tsx';
 import { EditorProvider, useCommandContext, useDeck, useEditor, useUI } from './context.tsx';
 import type { ElementViewRegistry } from './elements/index.tsx';
+import { useClipboardEvents } from './clipboard.ts';
 import { useHotkeys } from './hotkeys.ts';
 import { FormatBar } from './format/FormatBar.tsx';
 import { Inspector } from './panels/inspector/index.tsx';
@@ -193,7 +194,9 @@ function PresencePublisher({ user }: { user: PeerUser | null }) {
 function EditorHotkeys() {
   const context = useCommandContext();
   const editing = useUI((s) => s.editingElementId);
-  // While a text box is focused it owns the keyboard, including undo.
+  // While a text box is focused it owns the keyboard, including undo — and its
+  // clipboard, which is ProseMirror's business, not the canvas's.
   useHotkeys(context, editing === null);
+  useClipboardEvents(context, editing === null);
   return null;
 }

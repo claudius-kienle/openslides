@@ -27,6 +27,7 @@ const TEXT_SHORTCUTS: [string, string][] = [
   ['mod+b', 'Bold'],
   ['mod+i', 'Italic'],
   ['mod+u', 'Underline'],
+  ['mod+k', 'Link'],
   ['Enter', 'New paragraph'],
   ['Esc', 'Finish editing'],
 ];
