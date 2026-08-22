@@ -1,4 +1,6 @@
-# openslides
+<h1 align="center">
+  <img src="./docs/banner.jpg" alt="openslides" width="880">
+</h1>
 
 An open-source, collaborative visual editor for [reveal.js](https://revealjs.com) decks.
 
@@ -192,6 +194,10 @@ Compose, CI.
 The seams they attach to already exist: `apps/collab/src/auth.ts` for sessions
 and membership, `renderStandaloneHTML` for the offline bundle, and three total
 element registries for new element types.
+
+[**ROADMAP.md**](./ROADMAP.md) lists all of it as checkboxes, each one named
+with the seam it hangs off — along with what is already done, and the debts this
+codebase knows it owes.
 
 ## Licence
 
