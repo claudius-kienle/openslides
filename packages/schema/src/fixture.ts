@@ -2,15 +2,20 @@ import type { Deck } from './deck.ts';
 import { createDeck, createElement, createSlide } from './defaults.ts';
 
 /**
- * The parity fixture.
+ * The example deck, which is also the parity fixture.
  *
  * Every element here exists to catch a specific class of coordinate or styling
  * drift between the editor canvas and reveal.js: rotation about the centre,
  * fractional coordinates, elements bleeding past the canvas edge, vertical
  * alignment inside a box, borders and radii (which must not inflate the box),
  * and a slide background — plus a highlighted code block, whose tokens are the
- * likeliest thing to be styled in one renderer and not the other.
- * If `/parity` blends cleanly, these all agree.
+ * likeliest thing to be styled in one renderer and not the other. If the two
+ * renderers blend cleanly on this deck, they agree about all of it.
+ *
+ * What it *says*, though, is written for the person who opens it: somebody
+ * starting from the example deck should find a deck, not a test artefact
+ * explaining the project's rendering strategy back to them. The geometry is the
+ * instrument; the words are not, and changing them costs the test nothing.
  *
  * Ids are stable and human-readable so screenshot diffs stay reproducible.
  */
@@ -28,12 +33,12 @@ const SWATCH_SVG =
 
 export function createFixtureDeck(): Deck {
   return createDeck({
-    meta: { title: 'Parity fixture', transition: 'fade' },
+    meta: { title: 'Example deck', transition: 'fade' },
     slides: [
       createSlide({
         id: 'sl_parity_1',
         background: { type: 'gradient', gradient: 'linear-gradient(135deg,#1e1b4b,#0f172a 60%)' },
-        notes: 'First parity slide: rotation, alignment, radius.',
+        notes: 'Speaker notes live here — they show in the presenter view, never on the slide.',
         elements: [
           createElement('shape', {
             id: 'el_band',
@@ -50,7 +55,7 @@ export function createFixtureDeck(): Deck {
             y: 128,
             w: 720,
             h: 140,
-            html: '<h1>Pixel parity</h1>',
+            html: '<h1>Make a slide</h1>',
             style: { color: '#f8fafc', fontSize: 76, fontWeight: 700, align: 'left', valign: 'middle' },
           }),
           createElement('text', {
@@ -59,7 +64,7 @@ export function createFixtureDeck(): Deck {
             y: 276.5,
             w: 720,
             h: 96,
-            html: '<p>The editor canvas and reveal.js share one layout implementation.</p>',
+            html: '<p>Double-click any text to edit it. Drag it anywhere you like.</p>',
             style: { color: '#94a3b8', fontSize: 28, lineHeight: 1.35, align: 'left', valign: 'top' },
           }),
           createElement('shape', {
@@ -85,7 +90,7 @@ export function createFixtureDeck(): Deck {
             h: 200,
             rotation: 8,
             src: SWATCH_SVG,
-            alt: 'Test swatch',
+            alt: 'Example image',
             fit: 'contain',
           }),
           createElement('text', {
@@ -94,7 +99,7 @@ export function createFixtureDeck(): Deck {
             y: 620,
             w: 480,
             h: 60,
-            html: '<p>bottom-left anchor · 1280 × 720 logical</p>',
+            html: '<p>Press ? for everything the keyboard can do</p>',
             style: { color: '#64748b', fontSize: 22, align: 'left', valign: 'bottom' },
           }),
           createElement('shape', {
@@ -111,7 +116,7 @@ export function createFixtureDeck(): Deck {
       createSlide({
         id: 'sl_parity_2',
         background: { type: 'color', color: '#0b1120' },
-        notes: 'Second parity slide: code block and centred text.',
+        notes: 'Code blocks are highlighted the same way here and in the presentation.',
         elements: [
           createElement('text', {
             id: 'el_center',
@@ -119,7 +124,7 @@ export function createFixtureDeck(): Deck {
             y: 80,
             w: 800,
             h: 90,
-            html: '<h2>Same coordinates, both renderers</h2>',
+            html: '<h2>Show some code</h2>',
             style: { color: '#e2e8f0', fontSize: 44, fontWeight: 600, align: 'center', valign: 'middle' },
           }),
           createElement('code', {
@@ -130,12 +135,11 @@ export function createFixtureDeck(): Deck {
             h: 300,
             language: 'ts',
             code: [
-              'const style = elementFrameStyle(el);',
+              'export function greet(name: string) {',
+              "  return `Hello, ${name}`;",
+              '}',
               '',
-              '// React consumes the record directly …',
-              '<div style={style} />;',
-              '// … the HTML renderer serialises the same record.',
-              '`<div style="${cssText(style)}">`;',
+              "greet('everyone');",
             ].join('\n'),
             style: { fill: '#111827', radius: 12, fontSize: 22, padding: 20 },
           }),

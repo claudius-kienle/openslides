@@ -51,7 +51,7 @@ laptop's address — a sign-in link is built against it, and one pointing at
 | `#/decks` | Your library: decks you own and decks other people have shared with you. |
 | `#/edit?id=…` | The editor, on a deck that belongs to an account. |
 | `#/present?id=…` | The same deck through reveal.js — what you just authored, following further edits live. |
-| `#/parity` | Both renderers stacked, with difference blending — identical pixels go black. It mounts a fixture and needs no account, because it belongs to the test suite. |
+| `#/parity` | **Development only.** Both renderers stacked, with difference blending — identical pixels go black. It is the instrument `tests/parity.spec.ts` photographs, and a built application does not include it. |
 
 Everything except the first three requires a session, and says so by sending you
 to sign in and then *back to where you were going* — following a link to a deck

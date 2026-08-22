@@ -10,18 +10,16 @@ import { useSession } from '../auth-client.ts';
  * document they did not ask for. A landing page has one job: say what the thing
  * is, in the visitor's terms, and get out of the way.
  *
- * The three claims below are the three that are both true and unusual. None of
- * them is aspirational: each one is asserted by a test in this repository, which
- * is the only reason they are worth writing down.
+ * "In the visitor's terms" is the whole constraint, and it is easy to lose:
+ * pixel parity between two renderers is the property this project is proudest
+ * of, and it is still the wrong thing to tell somebody who has not yet decided
+ * whether they want a slide editor. Claims that need the architecture explained
+ * before they mean anything belong in the README.
  */
 const POINTS = [
   {
-    title: 'What you build is what they see',
-    body: 'The editor and the presentation share one layout implementation, and a screenshot test holds them to it — 0.0000% of pixels differ. No “export and hope”.',
-  },
-  {
     title: 'Two people, one deck, no saving',
-    body: 'Edits merge per character, cursors and selections are live, and the document is a CRDT — so the network dropping is an inconvenience rather than lost work.',
+    body: 'Edits merge as you type, you can see where everyone is working, and losing the network costs you nothing — your changes are waiting when it comes back.',
   },
   {
     title: 'Yours, including the parts you dislike',
@@ -82,7 +80,7 @@ export function LandingRoute() {
           </div>
         </section>
 
-        <section className="grid gap-8 border-t border-[#1e2430] py-14 sm:grid-cols-3">
+        <section className="grid gap-8 border-t border-[#1e2430] py-14 sm:grid-cols-2">
           {POINTS.map((point) => (
             <div key={point.title}>
               <h2 className="text-sm font-semibold text-slate-100">{point.title}</h2>

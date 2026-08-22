@@ -1,10 +1,20 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 import { DecksRoute } from './routes/DecksRoute.tsx';
 import { EditRoute } from './routes/EditRoute.tsx';
 import { LandingRoute } from './routes/LandingRoute.tsx';
-import { ParityRoute } from './routes/ParityRoute.tsx';
 import { PresentRoute } from './routes/PresentRoute.tsx';
 import { SignInRoute } from './routes/SignInRoute.tsx';
+
+/**
+ * The pixel-parity harness is a measuring instrument, not a feature: it stacks
+ * the two renderers with difference blending so `tests/parity.spec.ts` can
+ * screenshot them. It is loaded only in development, so a built application
+ * neither ships it nor offers a URL that opens it — the browser tests run
+ * against the development server, which is where the instrument belongs.
+ */
+const ParityRoute: ComponentType | null = import.meta.env.DEV
+  ? lazy(() => import('./routes/ParityRoute.tsx').then((m) => ({ default: m.ParityRoute })))
+  : null;
 
 /**
  * Hash routing, deliberately: a handful of routes do not justify a router
@@ -12,24 +22,20 @@ import { SignInRoute } from './routes/SignInRoute.tsx';
  * the filesystem.
  *
  * There is no navigation bar. Each route renders whatever chrome it needs — the
- * landing page its own, the editor its header, the presentation nothing at all
- * — because a row of links between "edit", "present" and a pixel-diff harness is
- * a developer's view of this project, not a user's. `#/parity` is still
- * reachable by URL, which is all `tests/parity.spec.ts` ever needed.
+ * landing page its own, the editor its header, the presentation nothing at all.
  *
- * The root is the landing page, not a document. Every route that touches a deck
- * requires a session and says so by redirecting (see `session.ts`); the one
- * exception is `#/parity`, which mounts a fixture directly and belongs to the
- * test suite rather than to anybody's account.
+ * The root is the landing page, not a document. Every route below it touches a
+ * deck, so every one of them requires a session and says so by redirecting —
+ * see `session.ts`.
  */
-const ROUTES = {
+const ROUTES: Record<string, ComponentType> = {
   '#/': LandingRoute,
   '#/edit': EditRoute,
   '#/present': PresentRoute,
   '#/decks': DecksRoute,
   '#/signin': SignInRoute,
-  '#/parity': ParityRoute,
-} as const;
+  ...(ParityRoute ? { '#/parity': ParityRoute } : {}),
+};
 
 type RouteKey = keyof typeof ROUTES;
 
@@ -49,7 +55,13 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  const Route = ROUTES[route];
+  const Route = ROUTES[route] ?? LandingRoute;
 
-  return <Route />;
+  // Only the development-only parity harness is lazily loaded; everything else
+  // resolves immediately and never sees the fallback.
+  return (
+    <Suspense fallback={null}>
+      <Route />
+    </Suspense>
+  );
 }
