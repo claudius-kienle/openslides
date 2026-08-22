@@ -14,6 +14,12 @@ import type { TransformController } from './TransformLayer.tsx';
 export interface MarqueeLayerProps {
   /** The element the marquee is drawn in. */
   container: HTMLElement | null;
+  /**
+   * CSS selector for selectable elements. Selecto matches globally, so this has
+   * to be scoped to the canvas — slide thumbnails render the same markup, and an
+   * unscoped selector would happily marquee-select elements inside them.
+   */
+  selectableTargets: string[];
   /** Current selection, so a drag starting on a selected element is left alone. */
   selection: string[];
   transform: TransformController | null;
@@ -21,7 +27,14 @@ export interface MarqueeLayerProps {
   disabled?: boolean;
 }
 
-export function MarqueeLayer({ container, selection, transform, onSelect, disabled }: MarqueeLayerProps) {
+export function MarqueeLayer({
+  container,
+  selectableTargets,
+  selection,
+  transform,
+  onSelect,
+  disabled,
+}: MarqueeLayerProps) {
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
 
@@ -31,7 +44,7 @@ export function MarqueeLayer({ container, selection, transform, onSelect, disabl
     <Selecto
       container={container}
       dragContainer={container}
-      selectableTargets={['.os-stage--edit .os-el']}
+      selectableTargets={selectableTargets}
       selectByClick
       selectFromInside={false}
       hitRate={0}

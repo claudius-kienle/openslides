@@ -95,6 +95,36 @@ describe('serialisation', () => {
     }
   });
 
+  it('highlights code identically in both renderers, from one call', () => {
+    const deck = createDeck({
+      slides: [
+        createSlide({
+          elements: [createElement('code', { id: 'c', code: 'const x = 1;', language: 'ts' })],
+        }),
+      ],
+    });
+    const html = renderDeckHTML(deck, { mode: 'present' });
+
+    expect(html).toContain('hljs-keyword');
+    // The editor plans the same element through the same registry entry.
+    expect(planSlide(deck.slides[0]!, deck, { mode: 'edit' }).elements[0]?.inner.html).toBe(
+      planSlide(deck.slides[0]!, deck, { mode: 'present' }).elements[0]?.inner.html,
+    );
+  });
+
+  it('falls back to escaped plain text for an unknown language', () => {
+    const deck = createDeck({
+      slides: [
+        createSlide({
+          elements: [createElement('code', { id: 'c', code: 'a < b', language: 'brainfuck' })],
+        }),
+      ],
+    });
+    const html = renderDeckHTML(deck, { mode: 'present' });
+    expect(html).toContain('a &lt; b');
+    expect(html).not.toContain('hljs-');
+  });
+
   it('escapes code content instead of letting it become markup', () => {
     const deck = createDeck({
       slides: [

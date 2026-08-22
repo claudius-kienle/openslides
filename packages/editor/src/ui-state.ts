@@ -19,6 +19,13 @@ export interface UIState {
   editingElementId: string | null;
   zoom: number;
   zoomMode: 'fit' | 'manual';
+  /**
+   * Copied elements, as the serialised clipboard payload. Held here rather than
+   * relying on the system clipboard, which needs a permission the browser may
+   * refuse; `copy` writes to both and `paste` prefers whichever it can read.
+   */
+  clipboard: string | null;
+  panels: { slides: boolean; inspector: boolean };
 
   setCurrentSlide(slideId: string | null): void;
   setSelection(ids: string[]): void;
@@ -26,6 +33,8 @@ export interface UIState {
   clearSelection(): void;
   setEditingElement(id: string | null): void;
   setZoom(zoom: number, mode?: UIState['zoomMode']): void;
+  setClipboard(payload: string | null): void;
+  togglePanel(panel: keyof UIState['panels']): void;
 }
 
 export type UIStore = StoreApi<UIState>;
@@ -37,6 +46,8 @@ export function createUIStore(initial?: Partial<Pick<UIState, 'currentSlideId'>>
     editingElementId: null,
     zoom: 1,
     zoomMode: 'fit',
+    clipboard: null,
+    panels: { slides: true, inspector: true },
 
     setCurrentSlide: (currentSlideId) =>
       set({ currentSlideId, selection: [], editingElementId: null }),
@@ -54,5 +65,8 @@ export function createUIStore(initial?: Partial<Pick<UIState, 'currentSlideId'>>
     clearSelection: () => set({ selection: [], editingElementId: null }),
     setEditingElement: (editingElementId) => set({ editingElementId }),
     setZoom: (zoom, zoomMode = 'manual') => set({ zoom, zoomMode }),
+    setClipboard: (clipboard) => set({ clipboard }),
+    togglePanel: (panel) =>
+      set((state) => ({ panels: { ...state.panels, [panel]: !state.panels[panel] } })),
   }));
 }

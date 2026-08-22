@@ -1,8 +1,7 @@
 import { DeckEditor } from '@openslides/editor';
+import { deckKey } from '../deck-store.ts';
 import { useHashParams } from '../hash.ts';
 import { useFixtureStore } from '../use-store.ts';
-
-const PERSISTENCE_KEY = 'openslides-fixture';
 
 /**
  * The editor, on a document that persists locally. Collaboration is the same
@@ -11,8 +10,14 @@ const PERSISTENCE_KEY = 'openslides-fixture';
 export function EditRoute() {
   // `#/edit?fresh` opens a throwaway document — used by the tests, and handy for
   // demoing without inheriting whatever is in the browser's storage.
-  const fresh = useHashParams().has('fresh');
-  const { store, ready } = useFixtureStore({ persistenceKey: fresh ? undefined : PERSISTENCE_KEY });
+  const params = useHashParams();
+  const fresh = params.has('fresh');
+  const empty = params.has('empty');
+  const key = deckKey(params.get('deck'));
+  const { store, ready } = useFixtureStore({
+    persistenceKey: fresh ? undefined : key,
+    empty,
+  });
 
   if (!ready || !store) return <Loading />;
 
@@ -24,7 +29,7 @@ export function EditRoute() {
           type="button"
           className="rounded border border-[#2a3446] px-2 py-0.5 hover:text-slate-200"
           onClick={() => {
-            indexedDB.deleteDatabase(PERSISTENCE_KEY);
+            indexedDB.deleteDatabase(key);
             window.location.reload();
           }}
         >

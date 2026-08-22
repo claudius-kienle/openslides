@@ -1,13 +1,24 @@
+import { getHighlighter } from '../highlight.ts';
 import { attrs, escapeHtml, type ElementHtmlRenderer } from './types.ts';
 
 /**
- * Deliberately unhighlighted for now: reveal's highlight.js plugin would restyle
- * the block in present mode only, which is precisely the kind of drift the
- * parity check exists to catch. Highlighting lands in both renderers together.
+ * Code blocks, highlighted at plan time.
+ *
+ * Both renderers call this one function, so the editor and the presentation
+ * tokenise identically — which is why reveal's own highlight plugin stays off.
+ * An unknown language falls back to escaped plain text rather than guessing.
  */
 export const codeRenderer: ElementHtmlRenderer<'code'> = {
   className: 'os-code',
-  innerHTML: (el) =>
-    `<pre class="os-code__pre"${attrs({ 'data-line-numbers': el.lineNumbers })}>` +
-    `<code class="language-${escapeHtml(el.language)}">${escapeHtml(el.code)}</code></pre>`,
+  innerHTML: (el) => {
+    const highlighter = getHighlighter();
+    const body = highlighter.supports(el.language)
+      ? highlighter.highlight(el.code, el.language)
+      : escapeHtml(el.code);
+
+    return (
+      `<pre class="os-code__pre"${attrs({ 'data-line-numbers': el.lineNumbers })}>` +
+      `<code class="hljs language-${escapeHtml(el.language)}">${body}</code></pre>`
+    );
+  },
 };

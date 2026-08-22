@@ -93,6 +93,11 @@ export function createSlide(init: Partial<Slide> = {}): Slide {
   };
 }
 
+/** A deck with one blank slide — where authoring starts. */
+export function createEmptyDeck(title = 'Untitled deck'): Deck {
+  return createDeck({ meta: { title } });
+}
+
 export function createDeck(init: { meta?: Partial<DeckMeta>; slides?: Slide[] } = {}): Deck {
   return {
     meta: { ...DEFAULT_META, ...init.meta },

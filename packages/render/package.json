@@ -10,7 +10,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@openslides/schema": "workspace:*"
+    "@openslides/schema": "workspace:*",
+    "highlight.js": "^11.11.1"
   },
   "devDependencies": {
     "vitest": "^3.2.4"

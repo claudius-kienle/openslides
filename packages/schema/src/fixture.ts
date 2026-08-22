@@ -8,7 +8,9 @@ import { createDeck, createElement, createSlide } from './defaults.ts';
  * drift between the editor canvas and reveal.js: rotation about the centre,
  * fractional coordinates, elements bleeding past the canvas edge, vertical
  * alignment inside a box, borders and radii (which must not inflate the box),
- * and a slide background. If `/parity` blends cleanly, these all agree.
+ * and a slide background — plus a highlighted code block, whose tokens are the
+ * likeliest thing to be styled in one renderer and not the other.
+ * If `/parity` blends cleanly, these all agree.
  *
  * Ids are stable and human-readable so screenshot diffs stay reproducible.
  */
@@ -62,6 +64,9 @@ export function createFixtureDeck(): Deck {
           }),
           createElement('shape', {
             id: 'el_rotated',
+            // Grouped with the swatch below: `groupId` must stay invisible to
+            // both renderers, which is what makes it safe in the parity fixture.
+            groupId: 'grp_parity',
             x: 900,
             y: 150,
             w: 260,
@@ -73,6 +78,7 @@ export function createFixtureDeck(): Deck {
           }),
           createElement('image', {
             id: 'el_swatch',
+            groupId: 'grp_parity',
             x: 940,
             y: 380,
             w: 200,

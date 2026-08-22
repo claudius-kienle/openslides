@@ -10,7 +10,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@openslides/schema": "workspace:*"
+    "@openslides/schema": "workspace:*",
+    "zod": "^4.1.5"
   },
   "devDependencies": {
     "vitest": "^3.2.4"

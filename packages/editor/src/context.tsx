@@ -1,7 +1,8 @@
 import type { DeckStore } from '@openslides/core';
 import type { Deck, Slide } from '@openslides/schema';
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
+import type { CommandContext } from './commands.ts';
 import type { UIState, UIStore } from './ui-state.ts';
 
 /**
@@ -43,4 +44,20 @@ export function useCurrentSlide(): Slide | undefined {
   const deck = useDeck();
   const currentSlideId = useUI((s) => s.currentSlideId);
   return deck.slides.find((slide) => slide.id === currentSlideId) ?? deck.slides[0];
+}
+
+/**
+ * Everything a command needs to decide whether it is available and to run.
+ * Menus, the toolbar and the keyboard handler all take this and nothing else.
+ */
+export function useCommandContext(): CommandContext {
+  const { store, ui } = useEditor();
+  const deck = useDeck();
+  const slide = useCurrentSlide();
+  const selection = useUI((s) => s.selection);
+
+  return useMemo(
+    () => ({ deck, slide, selection, store, ui }),
+    [deck, slide, selection, store, ui],
+  );
 }

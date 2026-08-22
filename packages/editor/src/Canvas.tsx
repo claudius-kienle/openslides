@@ -1,6 +1,5 @@
-import { snapGuides } from '@openslides/core';
+import { expandSelection, snapGuides } from '@openslides/core';
 import type { DeckOp } from '@openslides/core';
-import { planSlide } from '@openslides/render';
 import {
   useCallback,
   useEffect,
@@ -8,12 +7,12 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useDeck, useCurrentSlide, useEditor, useUI } from './context.tsx';
 import { defaultElementViews, type ElementViewRegistry } from './elements/index.tsx';
 import { MarqueeLayer } from './MarqueeLayer.tsx';
+import { StageView } from './StageView.tsx';
 import { TransformLayer, type TransformController } from './TransformLayer.tsx';
 
 /**
@@ -30,6 +29,9 @@ export interface CanvasProps {
   chrome?: boolean;
   padding?: number;
 }
+
+/** Scoped to the canvas so the sidebar's thumbnails are never selectable. */
+const SELECTABLE_TARGETS = ['.os-canvas .os-stage--edit .os-el'];
 
 export function Canvas({ elementViews = defaultElementViews, chrome = true, padding = 24 }: CanvasProps) {
   const { store, ui } = useEditor();
@@ -67,11 +69,6 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
     observer.observe(viewport);
     return () => observer.disconnect();
   }, [deck.meta.width, deck.meta.height, padding, ui, viewport, zoomMode]);
-
-  const plan = useMemo(
-    () => (slide ? planSlide(slide, deck, { mode: 'edit' }) : null),
-    [slide, deck],
-  );
 
   const selectedElements = useMemo(
     () => (slide ? slide.elements.filter((el) => selection.includes(el.id)) : []),
@@ -126,7 +123,25 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
     [store],
   );
 
-  const onSelect = useCallback((ids: string[]) => ui.getState().setSelection(ids), [ui]);
+  // Picking one member of a group picks the whole group; the transform layer
+  // then fans the gesture out over every member.
+  const onSelect = useCallback(
+    (ids: string[]) => ui.getState().setSelection(slide ? expandSelection(slide, ids) : ids),
+    [slide, ui],
+  );
+
+  // Double-click enters text editing. Moveable and the marquee are switched off
+  // for the duration (see `disabled` below), because contenteditable and drag
+  // handles otherwise fight over every pointer event.
+  const onElementDoubleClick = useCallback(
+    (elementId: string) => {
+      const element = slide?.elements.find((el) => el.id === elementId);
+      if (!element || element.locked || element.type !== 'text') return;
+      ui.getState().setSelection([elementId]);
+      ui.getState().setEditingElement(elementId);
+    },
+    [slide, ui],
+  );
 
   // A click that reaches the stage itself hit nothing: clear the selection.
   const onStagePointerDown = useCallback(
@@ -142,53 +157,22 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
     }
   }, [slide, selection, ui]);
 
-  if (!slide || !plan) return <div className="os-canvas os-canvas--empty">No slides</div>;
-
-  const scaledSize: CSSProperties = {
-    width: deck.meta.width * zoom,
-    height: deck.meta.height * zoom,
-  };
+  if (!slide) return <div className="os-canvas os-canvas--empty">No slides</div>;
 
   return (
     <div className="os-canvas" ref={setViewport}>
-      <div className="os-canvas__frame" style={scaledSize}>
-        <div
-          className="os-canvas__scaler"
-          style={{
-            width: deck.meta.width,
-            height: deck.meta.height,
-            transform: `scale(${zoom})`,
-            transformOrigin: '0 0',
-          }}
-        >
-          <div
-            className={plan.stage.className}
-            style={plan.stage.style as CSSProperties}
-            onPointerDown={onStagePointerDown}
-          >
-            {plan.elements.map((elementPlan, index) => {
-              const element = slide.elements[index];
-              if (!element) return null;
-              const View = elementViews[element.type];
-              return (
-                <div
-                  key={element.id}
-                  ref={nodeRef(element.id)}
-                  className={elementPlan.frame.className}
-                  style={elementPlan.frame.style as CSSProperties}
-                  {...elementPlan.frame.attrs}
-                >
-                  <View
-                    element={element as never}
-                    plan={elementPlan}
-                    selected={selection.includes(element.id)}
-                    editing={editingElementId === element.id}
-                  />
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      <div className="os-canvas__frame">
+        <StageView
+          deck={deck}
+          slide={slide}
+          scale={zoom}
+          elementViews={elementViews}
+          selection={selection}
+          editingElementId={editingElementId}
+          registerNode={nodeRef}
+          onStagePointerDown={onStagePointerDown}
+          onElementDoubleClick={chrome ? onElementDoubleClick : undefined}
+        />
       </div>
 
       {chrome && (
@@ -206,6 +190,7 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
           />
           <MarqueeLayer
             container={viewport}
+            selectableTargets={SELECTABLE_TARGETS}
             selection={selection}
             transform={controller}
             onSelect={onSelect}

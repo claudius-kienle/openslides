@@ -9,8 +9,10 @@ import { expect, test, type Page } from '@playwright/test';
  * the drag library wrote — so they fail if a gesture only moved pixels.
  */
 
-const TITLE = '[data-el-id="el_title"]';
-const SUBTITLE = '[data-el-id="el_sub"]';
+// Scoped to the canvas: the slide sidebar renders the same elements as live
+// thumbnails, so an unscoped selector matches several nodes.
+const TITLE = '.os-canvas [data-el-id="el_title"]';
+const SUBTITLE = '.os-canvas [data-el-id="el_sub"]';
 
 async function openEditor(page: Page): Promise<void> {
   await page.goto('/#/edit?fresh');
@@ -72,7 +74,7 @@ test('one drag is one undo step', async ({ page }) => {
   const moved = await boxOf(page, TITLE);
   expect(moved.left).not.toBe(before.left);
 
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.locator('.os-toolbar button[title^="Undo"]').click();
 
   const restored = await boxOf(page, TITLE);
   expect(restored.left).toBeCloseTo(before.left, 5);
@@ -81,7 +83,7 @@ test('one drag is one undo step', async ({ page }) => {
 
 test('a marquee selects several elements and they transform as a group', async ({ page }) => {
   await openEditor(page);
-  const stage = await page.locator('.os-stage--edit').boundingBox();
+  const stage = await page.locator('.os-canvas .os-stage--edit').boundingBox();
   if (!stage) throw new Error('no stage');
 
   const before = { title: await boxOf(page, TITLE), sub: await boxOf(page, SUBTITLE) };

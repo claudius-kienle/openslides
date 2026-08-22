@@ -98,6 +98,13 @@ const elementBase = {
   fragment: FragmentSchema.optional(),
   /** matched across slides to drive reveal's `data-auto-animate` */
   autoAnimateId: z.string().optional(),
+  /**
+   * Shared by every member of a group. Deliberately flat rather than a tree:
+   * selecting one member selects them all and transforms apply to each, while
+   * geometry, z-order, hit testing and the render plan stay unaware that groups
+   * exist at all.
+   */
+  groupId: z.string().optional(),
   style: StyleSchema,
 };
 

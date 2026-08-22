@@ -1,11 +1,19 @@
 import type { PresentationHandle } from '@openslides/core';
 import { revealEngine } from '@openslides/present';
 import { useEffect, useRef } from 'react';
+import { deckKey } from '../deck-store.ts';
+import { useHashParams } from '../hash.ts';
 import { useFixtureStore } from '../use-store.ts';
 
-/** reveal.js, mounted through the `PresentationEngine` port. */
+/**
+ * reveal.js, mounted through the `PresentationEngine` port — on the same stored
+ * deck the editor writes, so presenting shows what you just authored.
+ */
 export function PresentRoute() {
-  const { store, ready } = useFixtureStore();
+  const params = useHashParams();
+  const { store, ready } = useFixtureStore({
+    persistenceKey: params.has('fresh') ? undefined : deckKey(params.get('deck')),
+  });
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

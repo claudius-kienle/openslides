@@ -43,20 +43,24 @@ export const DECK_CSS = String.raw`
   white-space: normal;
   overflow-wrap: break-word;
 }
-.os-stage .os-text > * {
+/*
+ * Matched as descendants rather than direct children, and wrapped in :where()
+ * so the specificity stays put. The editing surface wraps the text in ProseMirror's own
+ * elements, and typography that only reached direct children would make words
+ * jump the moment you double-clicked them.
+ */
+.os-stage .os-text :where(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote, pre) {
   margin: 0 0 0.35em;
   font: inherit;
   color: inherit;
   letter-spacing: inherit;
   text-transform: none;
 }
-.os-stage .os-text > *:last-child { margin-bottom: 0; }
-.os-stage .os-text h1,
-.os-stage .os-text h2,
-.os-stage .os-text h3,
-.os-stage .os-text h4 { font-weight: 700; }
-.os-stage .os-text ul,
-.os-stage .os-text ol { padding-left: 1.2em; }
+.os-stage .os-text :where(h1, h2, h3, h4, h5, h6, p, ul, ol, blockquote, pre):last-child {
+  margin-bottom: 0;
+}
+.os-stage .os-text :where(h1, h2, h3, h4) { font-weight: 700; }
+.os-stage .os-text :where(ul, ol) { padding-left: 1.2em; }
 .os-stage .os-text li { margin: 0 0 0.2em; }
 .os-stage .os-text a { color: inherit; text-decoration: underline; }
 .os-stage .os-text strong { font-weight: 700; }
@@ -87,6 +91,37 @@ export const DECK_CSS = String.raw`
   color: #e2e8f0;
 }
 .os-stage .os-code__pre code { font: inherit; background: none; padding: 0; }
+
+/*
+ * Token colours live here rather than in a highlight.js theme file, because both
+ * renderers load this stylesheet and only this stylesheet. A theme dropped into
+ * one of them would show up as a parity failure.
+ */
+.os-stage .hljs-comment,
+.os-stage .hljs-quote { color: #64748b; font-style: italic; }
+.os-stage .hljs-keyword,
+.os-stage .hljs-selector-tag,
+.os-stage .hljs-literal,
+.os-stage .hljs-type { color: #c084fc; }
+.os-stage .hljs-string,
+.os-stage .hljs-regexp,
+.os-stage .hljs-meta .hljs-string { color: #86efac; }
+.os-stage .hljs-number,
+.os-stage .hljs-symbol,
+.os-stage .hljs-bullet { color: #fbbf24; }
+.os-stage .hljs-title,
+.os-stage .hljs-title.function_,
+.os-stage .hljs-section { color: #60a5fa; }
+.os-stage .hljs-attr,
+.os-stage .hljs-attribute,
+.os-stage .hljs-variable,
+.os-stage .hljs-property { color: #7dd3fc; }
+.os-stage .hljs-built_in,
+.os-stage .hljs-class .hljs-title { color: #f0abfc; }
+.os-stage .hljs-meta,
+.os-stage .hljs-punctuation { color: #94a3b8; }
+.os-stage .hljs-emphasis { font-style: italic; }
+.os-stage .hljs-strong { font-weight: 700; }
 
 /* --- shapes -------------------------------------------------------------- */
 .os-stage .os-shape { overflow: visible; }
