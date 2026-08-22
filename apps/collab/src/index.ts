@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from '@hocuspocus/server';
 import { getMigrations } from 'better-auth/db/migration';
@@ -5,6 +6,7 @@ import { createSocketAuth, warnIfOpen } from './auth.ts';
 import { createAuth } from './auth/config.ts';
 import { openDatabase } from './db.ts';
 import { createHttpHandler } from './http/index.ts';
+import { createStaticHandler } from './http/static.ts';
 import { createMailer, smtpFromEnv } from './mail.ts';
 import { createPersistence } from './persistence.ts';
 
@@ -89,12 +91,27 @@ if (!auth) console.warn('[collab] the deck API is disabled: no AUTH_SECRET.');
 
 const handleRequest = auth ? createHttpHandler({ db, auth, mailer, baseURL, secret }) : undefined;
 
+/*
+ * With `WEB_ROOT` set this process is the whole product: the application, the
+ * API and the socket on one origin, which is what lets the browser derive the
+ * socket's address from the page it is on instead of being told.
+ */
+const webRoot = process.env.WEB_ROOT
+  ? // Relative to the workspace root, for the same reason `.env` is looked for
+    // there: the process is started by pnpm from `apps/collab`, and a path in a
+    // configuration file means the place a person typed it.
+    resolve(fileURLToPath(new URL('../../../', import.meta.url)), process.env.WEB_ROOT)
+  : undefined;
+const handleStatic = createStaticHandler({ root: webRoot });
+
 const server = new Server({
   port,
   extensions: [createPersistence({ db })],
   onAuthenticate: createSocketAuth({ secret, roomToken }),
   onRequest: async ({ request, response }) => {
-    if (await handleRequest?.(request, response)) {
+    // The API answers first: a deck route and an application route could
+    // otherwise be the same path, and the API is the one with a spelling.
+    if ((await handleRequest?.(request, response)) || (await handleStatic(request, response))) {
       // Hocuspocus writes its own welcome page unless the hook rejects; a
       // rejection with no error is how it is told the request was answered.
       return Promise.reject();
@@ -104,6 +121,7 @@ const server = new Server({
 
 await server.listen();
 console.log(`[collab] listening on ws://127.0.0.1:${port} (documents in ${file})`);
+if (webRoot) console.log(`[collab] serving the application from ${webRoot}`);
 console.log(`[collab] mail: ${mailer.description}`);
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { address, newDeck, openDeck, signedInPage } from './session.ts';
+import { address, newDeck, openDeck, signIn, signedInPage } from './session.ts';
 
 /**
  * Round 3's exit criterion: two browsers, one deck.
@@ -74,6 +74,33 @@ async function sharedElement(a: Page, b: Page): Promise<string> {
   await expect(b.locator(EL(id))).toBeVisible();
   return id;
 }
+
+/**
+ * The bug this asserts against is the reason two machines could not collaborate
+ * at all: the socket's address was a constant naming `127.0.0.1`, which is the
+ * right machine only when it is the same machine. Everyone else's browser dialled
+ * its own laptop, failed, and went on editing a private copy of a shared deck
+ * with nothing on screen to say so.
+ *
+ * So the rule is that the socket follows the page, and this is where it is
+ * checked — on the address the browser was actually pointed at, whatever that is.
+ */
+test('the document socket is opened on the origin the page came from', async ({ browser, baseURL }) => {
+  const page = await browser.newContext().then((context) => context.newPage());
+  const sockets: string[] = [];
+  page.on('websocket', (socket) => sockets.push(socket.url()));
+
+  await signIn(page, address('samantha'));
+  await newDeck(page);
+
+  const host = new URL(baseURL!).host;
+  await expect.poll(() => sockets.some((url) => url.startsWith(`ws://${host}/collab`))).toBe(true);
+  // …and nothing dials anywhere else. Vite's own reload socket is on this host
+  // too; a socket to another host is the bug, whatever it is for.
+  expect(sockets.filter((url) => new URL(url).host !== host)).toEqual([]);
+
+  await close(page);
+});
 
 test('an edit in one browser appears in the other', async ({ browser }) => {
   const { alice: a, bob: b } = await pair(browser);

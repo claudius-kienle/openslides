@@ -42,11 +42,15 @@ export default defineConfig({
       timeout: 60_000,
       env: {
         VITE_DEV_PORT: String(WEB_PORT),
-        // The application reaches the collaboration server two ways — the API
-        // through Vite's proxy, the document over a socket — and both have to
-        // find the one this run started.
+        /*
+         * The application reaches the collaboration server two ways — the API
+         * and the document socket — and both now go through the dev server's
+         * proxy to whichever one this run started. The socket's address is
+         * deliberately *not* configured here: it is derived from the page's
+         * origin, and a test run that told it where to connect would be the one
+         * arrangement no real browser uses.
+         */
         VITE_API_TARGET: `http://127.0.0.1:${COLLAB_PORT}`,
-        VITE_COLLAB_URL: `ws://127.0.0.1:${COLLAB_PORT}`,
       },
     },
     {

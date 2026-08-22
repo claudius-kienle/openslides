@@ -24,6 +24,17 @@ export default defineConfig({
         target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:1234',
         changeOrigin: false,
       },
+      /*
+       * The socket travels the same way, and for a second reason: a websocket
+       * URL derived from the page's origin is the only one that is also correct
+       * on somebody else's laptop. `ws: true` is what makes the dev server
+       * forward the upgrade rather than answering it with the application.
+       */
+      '/collab': {
+        target: process.env.VITE_API_TARGET ?? 'http://127.0.0.1:1234',
+        changeOrigin: false,
+        ws: true,
+      },
     },
   },
 });

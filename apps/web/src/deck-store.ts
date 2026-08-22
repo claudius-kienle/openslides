@@ -45,18 +45,33 @@ export interface CreateStoreOptions {
 }
 
 /**
- * Where the collaboration server is, if there is one.
+ * Where the collaboration server is.
  *
- * Build-time configuration with a development default, so `pnpm dev` plus a
- * running `apps/collab` is all it takes — and a build with the variable unset
- * produces an application that never opens a socket.
+ * The same origin the page came from, because anything else is a second address
+ * to configure and get wrong: a hard-coded `127.0.0.1` is correct on the machine
+ * running the server and, on any other machine, is that machine's own localhost
+ * — which fails, silently, leaving a second person editing a private copy of a
+ * deck they believe they are sharing. `/collab` is proxied to the server in
+ * development exactly as `/api` already is, and served by it in production.
+ *
+ * `VITE_COLLAB_URL` still wins, for the deployment that puts the socket
+ * somewhere else.
+ *
+ * Pure, and takes its inputs, so `deck-store.test.ts` can ask it what it does
+ * behind TLS or on a laptop's address without a browser.
  */
-const COLLAB_URL = import.meta.env.VITE_COLLAB_URL;
+export function collabUrl(
+  location: Pick<Location, 'protocol' | 'host'>,
+  configured?: string,
+): string {
+  if (configured) return configured;
+  return `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/collab`;
+}
 
 export function createFixtureStore(options: CreateStoreOptions = {}): DeckStore & {
   whenReady: Promise<void>;
 } {
-  const url = options.url ?? COLLAB_URL ?? (import.meta.env.DEV ? 'ws://127.0.0.1:1234' : undefined);
+  const url = options.url ?? collabUrl(window.location, import.meta.env.VITE_COLLAB_URL);
 
   const initial = options.empty ? createEmptyDeck() : createFixtureDeck();
 
@@ -66,6 +81,6 @@ export function createFixtureStore(options: CreateStoreOptions = {}): DeckStore 
     // Seeding happens locally either way: `whenReady` waits for IndexedDB, not
     // for the socket, so the editor opens with the server down and catches up
     // when it returns.
-    collab: options.room && url ? { url, room: options.room, token: options.token } : undefined,
+    collab: options.room ? { url, room: options.room, token: options.token } : undefined,
   });
 }
