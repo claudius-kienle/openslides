@@ -1,4 +1,4 @@
-import type { DeckStore, PeerUser } from '@openslides/core';
+import type { DeckStore, ImageUploader, PeerUser } from '@openslides/core';
 import { mountDeckStyles } from '@openslides/render';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { useEffect, useMemo, type ReactNode } from 'react';
@@ -52,6 +52,11 @@ export interface DeckEditorProps {
    */
   onPresent?(slideId: string): void;
   /**
+   * Where an image goes when somebody drops one on a slide. The editor has no
+   * business knowing about storage or accounts, so it asks — see `ImageUploader`.
+   */
+  uploadImage?: ImageUploader;
+  /**
    * Which slide is open. The host needs it to present the slide somebody is
    * looking at rather than the first one — the current slide is interface
    * state, so it lives in the editor's own store and is announced rather than
@@ -74,6 +79,7 @@ export function DeckEditor({
   user = null,
   readOnly = false,
   onPresent,
+  uploadImage,
   onCurrentSlideChange,
   elementViews,
   toolbar,
@@ -83,7 +89,7 @@ export function DeckEditor({
   className,
 }: DeckEditorProps) {
   const ui = useMemo(() => createUIStore({ currentSlideId: initialSlideId ?? null }), [initialSlideId]);
-  const host = useMemo(() => ({ present: onPresent }), [onPresent]);
+  const host = useMemo(() => ({ present: onPresent, uploadImage }), [onPresent, uploadImage]);
   const context = useMemo(() => ({ store, ui, readOnly, host }), [store, ui, readOnly, host]);
 
   // The canvas draws the deck, so it needs the deck's stylesheet — the same one

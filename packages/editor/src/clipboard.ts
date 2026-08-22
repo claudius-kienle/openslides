@@ -1,6 +1,7 @@
 import { CLIPBOARD_MIME, parseClipboard, serializeSelection } from '@openslides/core';
 import { useEffect } from 'react';
 import { insertElement, isAvailable, getCommand, pasteInto, runCommand, type CommandContext } from './commands.ts';
+import { insertImageFiles } from './images.ts';
 
 /**
  * The system clipboard, rather than a copy of it kept in this tab.
@@ -39,6 +40,14 @@ export function useClipboardEvents(context: CommandContext, enabled: boolean): v
       if (isTypingTarget(event.target) || context.readOnly || !context.slide) return;
       const data = event.clipboardData;
       if (!data) return;
+
+      // A screenshot arrives as a file with no name and no text beside it.
+      const files = [...data.files].filter((file) => file.type.startsWith('image/'));
+      if (files.length > 0) {
+        event.preventDefault();
+        void insertImageFiles(context, files);
+        return;
+      }
 
       const text = data.getData(CLIPBOARD_MIME) || data.getData('text/plain');
       if (!text) return;

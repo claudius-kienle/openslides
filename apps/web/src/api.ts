@@ -97,6 +97,27 @@ export const api = {
       body: JSON.stringify({ role }),
     }),
 
+  /**
+   * Uploads an image for a deck. The body is the file itself rather than a
+   * multipart form: there is exactly one part, and `Content-Type` already says
+   * what it is — which is also what the server validates it against.
+   */
+  uploadAsset: async (id: string, file: File): Promise<{ id: string; url: string }> => {
+    const response = await fetch(`/api/decks/${id}/assets`, {
+      method: 'POST',
+      headers: { 'Content-Type': file.type },
+      body: file,
+    });
+    const body = (await response.json().catch(() => ({}))) as {
+      asset?: { id: string; url: string };
+      error?: string;
+    };
+    if (!response.ok || !body.asset) {
+      throw new ApiError(response.status, body.error ?? response.statusText);
+    }
+    return body.asset;
+  },
+
   /** One call for both a member and a not-yet-accepted invitation. */
   unshare: (id: string, userIdOrEmail: string) =>
     request<{ members: Member[]; invites: Invite[] }>(

@@ -1,8 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
+import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 /** Shared with `tests/accounts.spec.ts`, which reads its sign-in links here. */
 export const MAIL_SPOOL = resolve('.data/test-mail');
+
+/**
+ * Uploaded images, somewhere a run may throw away. The documents live in
+ * `:memory:` and disappear with the process; without this the files they refer
+ * to would pile up beside the development server's own.
+ */
+const ASSET_DIR = resolve('.data/test-assets');
+rmSync(ASSET_DIR, { recursive: true, force: true });
 
 /**
  * The parity check runs at exactly the deck's logical size, so both renderers
@@ -78,6 +87,7 @@ export default defineConfig({
         // far as the server can tell, is exactly what the limit is for.
         AUTH_RATE_LIMIT: 'off',
         MAIL_SPOOL,
+        ASSET_DIR,
       },
     },
   ],

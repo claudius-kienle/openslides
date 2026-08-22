@@ -1,6 +1,7 @@
 import { Code2, Image as ImageIcon, Square, Type } from 'lucide-react';
 import { insertElement } from './commands.ts';
 import { useCommandContext } from './context.tsx';
+import { useImageInsertion } from './images.ts';
 
 /**
  * What an empty slide says.
@@ -25,6 +26,7 @@ const OPTIONS = [
 
 export function EmptySlideHint() {
   const context = useCommandContext();
+  const images = useImageInsertion();
 
   return (
     <div className="os-empty-slide">
@@ -33,7 +35,13 @@ export function EmptySlideHint() {
         <p className="os-empty-slide__hint">Add something to it:</p>
         <div className="os-empty-slide__actions">
           {OPTIONS.map(({ type, label, icon: Icon }) => (
-            <button key={type} type="button" onClick={() => insertElement(context, type)}>
+            <button
+              key={type}
+              type="button"
+              onClick={() =>
+                type === 'image' && images.supported ? images.pick() : insertElement(context, type)
+              }
+            >
               <Icon size={14} /> {label}
             </button>
           ))}

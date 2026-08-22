@@ -35,15 +35,15 @@ export interface UIState {
   /** The keyboard-shortcut sheet, opened from the toolbar or with `?`. */
   shortcutsOpen: boolean;
   /**
-   * When ⌘S was last pressed.
+   * A sentence the toolbar says and then stops saying.
    *
-   * There is nothing to save — the document is a CRDT written to this browser's
-   * storage as it is edited — but people press it anyway, and a product that
-   * answers with the browser's "save this page as a file" dialog has told them
-   * something false about where their work lives. So the keystroke is caught
-   * and answered in the toolbar.
+   * Two things need one. ⌘S, because there is nothing to save — the document is
+   * a CRDT written to this browser's storage as it is edited — and answering
+   * with the browser's "save this page as a file" dialog would tell somebody
+   * something false about where their work lives. And an image upload, which is
+   * the one action in the editor slow enough to need saying out loud.
    */
-  savedAt: number | null;
+  notice: { text: string; at: number } | null;
 
   setCurrentSlide(slideId: string | null): void;
   setSelection(ids: string[]): void;
@@ -54,7 +54,7 @@ export interface UIState {
   setClipboard(payload: string | null): void;
   togglePanel(panel: keyof UIState['panels']): void;
   setShortcutsOpen(open: boolean): void;
-  flashSaved(): void;
+  notify(text: string | null): void;
 }
 
 export type UIStore = StoreApi<UIState>;
@@ -70,7 +70,7 @@ export function createUIStore(initial?: Partial<Pick<UIState, 'currentSlideId'>>
     clipboard: null,
     panels: { slides: true, inspector: true },
     shortcutsOpen: false,
-    savedAt: null,
+    notice: null,
 
     setCurrentSlide: (currentSlideId) =>
       set({ currentSlideId, selection: [], editingElementId: null }),
@@ -93,6 +93,6 @@ export function createUIStore(initial?: Partial<Pick<UIState, 'currentSlideId'>>
     togglePanel: (panel) =>
       set((state) => ({ panels: { ...state.panels, [panel]: !state.panels[panel] } })),
     setShortcutsOpen: (shortcutsOpen) => set({ shortcutsOpen }),
-    flashSaved: () => set({ savedAt: Date.now() }),
+    notify: (text) => set({ notice: text === null ? null : { text, at: Date.now() } }),
   }));
 }

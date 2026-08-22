@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { useCanvasNavigation } from './canvas-navigation.ts';
 import { insertElement } from './commands.ts';
+import { useImageInsertion } from './images.ts';
 import { useDeck, useCurrentSlide, useEditor, useCommandContext, useUI } from './context.tsx';
 import { defaultElementViews, type ElementViewRegistry } from './elements/index.tsx';
 import { EmptySlideHint } from './EmptySlideHint.tsx';
@@ -174,6 +175,39 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
     [commandContext, readOnly, zoom],
   );
 
+  /**
+   * Dropping a picture onto a slide puts it where it was dropped.
+   *
+   * `dragover` has to be prevented for the drop to happen at all — without it
+   * the browser navigates away to the file, which loses the deck and looks like
+   * a crash.
+   */
+  const images = useImageInsertion();
+  const onDragOver = useCallback(
+    (event: React.DragEvent) => {
+      if (!images.supported || !event.dataTransfer.types.includes('Files')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'copy';
+    },
+    [images.supported],
+  );
+
+  const onDrop = useCallback(
+    (event: React.DragEvent) => {
+      const files = [...(event.dataTransfer.files ?? [])];
+      if (!images.supported || files.length === 0 || zoom <= 0) return;
+      event.preventDefault();
+
+      const stage = event.currentTarget.querySelector('.os-stage');
+      const rect = (stage ?? event.currentTarget).getBoundingClientRect();
+      void images.insertFiles(files, {
+        x: (event.clientX - rect.left) / zoom,
+        y: (event.clientY - rect.top) / zoom,
+      });
+    },
+    [images, zoom],
+  );
+
   // A click that reaches the stage itself hit nothing: clear the selection.
   const onStagePointerDown = useCallback(
     (event: ReactPointerEvent) => {
@@ -191,7 +225,7 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
   if (!slide) return <div className="os-canvas os-canvas--empty">No slides</div>;
 
   return (
-    <div className="os-canvas" ref={setViewport}>
+    <div className="os-canvas" ref={setViewport} onDragOver={onDragOver} onDrop={onDrop}>
       <div className="os-canvas__frame" ref={setFrame}>
         <StageView
           deck={deck}

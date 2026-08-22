@@ -1,4 +1,4 @@
-import type { DeckStore } from '@openslides/core';
+import type { DeckStore, ImageUploader } from '@openslides/core';
 import type { Deck, Slide } from '@openslides/schema';
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand';
@@ -30,6 +30,11 @@ export interface EditorContextValue {
 export interface EditorHost {
   /** Open this deck in a presentation, starting at the given slide. */
   present?(slideId: string): void;
+  /**
+   * Where a dropped, pasted or chosen image goes. Without one the editor still
+   * takes image URLs; it just cannot accept files.
+   */
+  uploadImage?: ImageUploader;
 }
 
 const EditorContext = createContext<EditorContextValue | null>(null);

@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { getCommand, insertElement, isAvailable, runCommand, type CommandId } from './commands.ts';
 import { useCommandContext, useDeck, useEditor, useUI } from './context.tsx';
+import { useImageInsertion } from './images.ts';
 import { ELEMENT_LABELS, INSERTABLE_TYPES } from './panels/inspector/registry.tsx';
 import { Avatars } from './presence/Avatars.tsx';
 import { Bar, BarSeparator, ToolbarButton } from './ui/ToolbarButton.tsx';
@@ -55,6 +56,7 @@ export function Toolbar() {
   const deck = useDeck();
   const zoom = useUI((s) => s.zoom);
   const panels = useUI((s) => s.panels);
+  const images = useImageInsertion();
 
   const index = Math.max(0, deck.slides.findIndex((slide) => slide.id === context.slide?.id));
 
@@ -85,7 +87,15 @@ export function Toolbar() {
             {PRIMARY_INSERTS.map((type) => {
               const Icon = TYPE_ICONS[type];
               return (
-                <button key={type} type="button" onClick={() => insertElement(context, type)}>
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() =>
+                    type === 'image' && images.supported
+                      ? images.pick()
+                      : insertElement(context, type)
+                  }
+                >
                   <Icon size={14} /> {ELEMENT_LABELS[type]}
                 </button>
               );
@@ -114,7 +124,11 @@ export function Toolbar() {
                       <Dropdown.Item
                         key={type}
                         className="os-menu__item"
-                        onSelect={() => insertElement(context, type)}
+                        onSelect={() =>
+                          type === 'image' && images.supported
+                            ? images.pick()
+                            : insertElement(context, type)
+                        }
                       >
                         <span>
                           <Icon size={13} /> {ELEMENT_LABELS[type]}
@@ -156,7 +170,7 @@ export function Toolbar() {
 
       <span className="os-toolbar__spacer" />
 
-      <SavedNote />
+      <Notice />
       <Avatars />
 
       <div className="os-toolbar__group os-toolbar__zoom">
@@ -210,30 +224,33 @@ export function Toolbar() {
 }
 
 /**
- * The answer to ⌘S.
+ * The editor's one line of feedback: what just happened, briefly.
  *
- * It appears when the key is pressed and fades on its own, because the fact it
- * states is permanent: there is no save step, and a person who has just been
- * stopped from saving deserves to be told why rather than left wondering
- * whether the keystroke did anything.
+ * It fades on its own because everything it reports is already over — a save
+ * that never needed doing, an image that has arrived. Anything that needs to
+ * persist belongs in the document or in a dialog, not here.
  */
-const SAVED_NOTE_MS = 2400;
+const NOTICE_MS = 2600;
 
-function SavedNote() {
-  const savedAt = useUI((s) => s.savedAt);
+function Notice() {
+  const notice = useUI((s) => s.notice);
+  const { ui } = useEditor();
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!savedAt) return;
+    if (!notice) {
+      setVisible(false);
+      return;
+    }
     setVisible(true);
-    const timer = setTimeout(() => setVisible(false), SAVED_NOTE_MS);
+    const timer = setTimeout(() => setVisible(false), NOTICE_MS);
     return () => clearTimeout(timer);
-  }, [savedAt]);
+  }, [notice, ui]);
 
-  if (!visible) return null;
+  if (!visible || !notice) return null;
   return (
     <span className="os-toolbar__note" role="status">
-      Saved — changes save themselves
+      {notice.text}
     </span>
   );
 }

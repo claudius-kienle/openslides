@@ -184,6 +184,19 @@ function ServerDeckEditor({
    */
   const [currentSlideId, setCurrentSlideId] = useState<string | null>(null);
 
+  /**
+   * Where a dropped image goes: this deck's assets, on the server that already
+   * decides who may write to it. The editor is handed a function and learns
+   * nothing about the API.
+   */
+  const uploadImage = useCallback(
+    async (file: File) => {
+      const asset = await api.uploadAsset(id, file);
+      return { src: asset.url };
+    },
+    [id],
+  );
+
   const present = useCallback(
     (slideId: string) => {
       const index = Math.max(
@@ -215,6 +228,7 @@ function ServerDeckEditor({
           user={user}
           readOnly={role === 'viewer'}
           onPresent={present}
+          uploadImage={uploadImage}
           onCurrentSlideChange={setCurrentSlideId}
         />
       </div>

@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Server } from '@hocuspocus/server';
 import { getMigrations } from 'better-auth/db/migration';
+import { createAssetStore } from './assets.ts';
 import { createSocketAuth, warnIfOpen } from './auth.ts';
 import { createAuth } from './auth/config.ts';
 import { openDatabase } from './db.ts';
@@ -53,6 +54,8 @@ const baseURL = process.env.BETTER_AUTH_URL ?? 'http://localhost:5173';
 const signup = process.env.AUTH_SIGNUP === 'invite-only' ? 'invite-only' : 'open';
 
 const db = openDatabase({ file });
+// Beside the database by default, because the two are one backup.
+const assets = createAssetStore({ db, directory: process.env.ASSET_DIR ?? '.data/assets' });
 
 const mailer = createMailer({
   smtp: smtpFromEnv(process.env),
@@ -89,7 +92,9 @@ if (auth) {
 warnIfOpen({ secret, roomToken });
 if (!auth) console.warn('[collab] the deck API is disabled: no AUTH_SECRET.');
 
-const handleRequest = auth ? createHttpHandler({ db, auth, mailer, baseURL, secret }) : undefined;
+const handleRequest = auth
+  ? createHttpHandler({ db, auth, assets, mailer, baseURL, secret })
+  : undefined;
 
 /*
  * With `WEB_ROOT` set this process is the whole product: the application, the

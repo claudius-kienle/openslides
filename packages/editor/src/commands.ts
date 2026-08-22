@@ -31,6 +31,7 @@ import {
   type Slide,
 } from '@openslides/schema';
 import type { EditorHost } from './context.tsx';
+import { canUploadImages, pickImageFiles } from './images.ts';
 import { MAX_ZOOM, MIN_ZOOM, stepZoom } from './zoom.ts';
 import type { UIStore } from './ui-state.ts';
 
@@ -498,7 +499,10 @@ export const commands = {
     shortcut: 'i',
     group: 'edit',
     enabled: (context) => context.slide !== undefined,
-    run: (context) => insertElement(context, 'image'),
+    // A file if this host can take one, an empty element with a `src` field if
+    // it cannot — an embedder without storage keeps the URL-only editor.
+    run: (context) =>
+      canUploadImages(context) ? pickImageFiles(context) : insertElement(context, 'image'),
   },
 
   /*
@@ -554,7 +558,7 @@ export const commands = {
     // Everything is already saved: the document is a CRDT in this browser's
     // storage before it is anywhere else. The keystroke is caught to say so —
     // and, more usefully, to stop the browser offering to save the page.
-    run: (context) => context.ui.getState().flashSaved(),
+    run: (context) => context.ui.getState().notify('Saved — changes save themselves'),
   },
 
   present: {

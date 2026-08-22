@@ -1,5 +1,7 @@
 import { ELEMENT_TYPES, SHAPE_KINDS, type ElementOfType, type ElementType } from '@openslides/schema';
+import { Upload } from 'lucide-react';
 import type { FC } from 'react';
+import { useImageInsertion } from '../../images.ts';
 import { NumberField, Row, SelectField, TextField, ToggleField } from './fields.tsx';
 import { usePatch } from './usePatch.ts';
 
@@ -93,9 +95,21 @@ const TextInspector: FC<ElementInspectorProps<'text'>> = ({ element }) => {
 
 const ImageInspector: FC<ElementInspectorProps<'image'>> = ({ element }) => {
   const { patch } = usePatch();
+  const images = useImageInsertion();
+
   return (
     <>
       <TextField label="Source" value={element.src} onChange={(src) => patch({ src }, 'image:src')} />
+      {images.supported && (
+        <div className="os-field">
+          <span className="os-field__label" />
+          {/* A URL is still a perfectly good source; this is the other way, for
+              the picture that is on somebody's disk rather than on the web. */}
+          <button type="button" className="os-input" onClick={() => images.replace(element.id)}>
+            <Upload size={13} /> Upload a file
+          </button>
+        </div>
+      )}
       <TextField
         label="Alt text"
         value={element.alt}

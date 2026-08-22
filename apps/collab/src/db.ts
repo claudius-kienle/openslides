@@ -62,6 +62,22 @@ export function openDatabase({ file }: DatabaseOptions): DatabaseSync {
       PRIMARY KEY (deck_id, email)
     );
 
+    /*
+     * An uploaded image. The bytes are on disk — SQLite would hold them
+     * happily and then every backup, every read and every WAL checkpoint would
+     * carry them — and the row is what says which deck they belong to, which is
+     * the only thing that decides who may fetch them.
+     */
+    CREATE TABLE IF NOT EXISTS assets (
+      id         TEXT PRIMARY KEY,
+      deck_id    TEXT NOT NULL,
+      mime       TEXT NOT NULL,
+      bytes      INTEGER NOT NULL,
+      created_by TEXT NOT NULL,
+      created_at INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS assets_deck ON assets (deck_id);
     CREATE INDEX IF NOT EXISTS deck_members_user ON deck_members (user_id);
     CREATE INDEX IF NOT EXISTS deck_invites_email ON deck_invites (email);
   `);

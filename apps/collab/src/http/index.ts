@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
+import { assetUrl, MAX_ASSET_BYTES, type AssetStore } from '../assets.ts';
 import type { Auth } from '../auth/config.ts';
 import { shareMail, type Mailer } from '../mail.ts';
 import { signTicket, TICKET_TTL_MS, type DeckRole } from '../auth/ticket.ts';
@@ -39,6 +40,7 @@ import {
 export interface HttpOptions {
   db: DatabaseSync;
   auth: Auth;
+  assets: AssetStore;
   mailer: Mailer;
   /** Where the application is served, for links inside messages. */
   baseURL: string;
@@ -46,7 +48,7 @@ export interface HttpOptions {
   secret: string | undefined;
 }
 
-export function createHttpHandler({ db, auth, mailer, baseURL, secret }: HttpOptions) {
+export function createHttpHandler({ db, auth, assets, mailer, baseURL, secret }: HttpOptions) {
   const authHandler = toNodeHandler(auth);
 
   return async function handleRequest(
@@ -75,6 +77,47 @@ export function createHttpHandler({ db, auth, mailer, baseURL, secret }: HttpOpt
     const user = session.user;
 
     const segments = path.split('/').filter(Boolean).slice(1); // after "api"
+
+    /*
+     * /api/assets/:id — an image on a slide.
+     *
+     * Access is the deck's, not the asset's: an unguessable id is what keeps a
+     * URL from being typed, and the membership check is what decides whether it
+     * may be read. Same 404 for "no such asset" and "not yours", like every
+     * deck route above.
+     */
+    if (segments[0] === 'assets') {
+      const asset = segments[1] ? assets.get(segments[1]) : undefined;
+      if (!asset || !roleFor(db, asset.deckId, user.id)) {
+        send(response, 404, { error: 'no such asset' });
+        return true;
+      }
+      if ((request.method ?? 'GET') !== 'GET') {
+        send(response, 405, { error: 'only GET' });
+        return true;
+      }
+
+      const data = await assets.read(asset).catch(() => undefined);
+      if (!data) {
+        send(response, 404, { error: 'no such asset' });
+        return true;
+      }
+
+      response.writeHead(200, {
+        'Content-Type': asset.mime,
+        'Content-Length': data.byteLength,
+        // The id is the content: an asset is never rewritten, only replaced.
+        'Cache-Control': 'private, max-age=31536000, immutable',
+        // Served from the application's own origin, so it is worth being
+        // explicit that this is a picture and nothing else: no sniffing into a
+        // document, and nothing it names may be loaded.
+        'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
+      });
+      response.end(data);
+      return true;
+    }
+
     if (segments[0] !== 'decks') {
       send(response, 404, { error: 'no such endpoint' });
       return true;
@@ -126,6 +169,9 @@ export function createHttpHandler({ db, auth, mailer, baseURL, secret }: HttpOpt
       }
       if (method === 'DELETE') {
         if (role !== 'owner') return forbidden(response);
+        // Its images go with it, or "delete" would mean "forget the name of"
+        // and leave the bytes on disk for as long as the server lives.
+        assets.removeDeck(deckId);
         deleteDeck(db, deckId);
         send(response, 200, { deleted: deckId });
         return true;
@@ -144,6 +190,34 @@ export function createHttpHandler({ db, auth, mailer, baseURL, secret }: HttpOpt
         exp: Date.now() + TICKET_TTL_MS,
       });
       send(response, 200, { token, role, room: documentNameFor(deckId) });
+      return true;
+    }
+
+    // /api/decks/:id/assets — uploading an image
+    if (collection === 'assets' && method === 'POST') {
+      if (!canWrite(role)) return forbidden(response);
+
+      const body = await readBody(request, MAX_ASSET_BYTES);
+      if (!body) {
+        send(response, 413, { error: `images are limited to ${MAX_ASSET_BYTES / (1024 * 1024)} MB` });
+        return true;
+      }
+
+      const result = await assets.put({
+        deckId,
+        userId: user.id,
+        mime: request.headers['content-type'] ?? '',
+        data: body,
+      });
+
+      if (!result.ok) {
+        send(response, result.reason === 'size' ? 413 : 415, { error: REFUSALS[result.reason] });
+        return true;
+      }
+
+      send(response, 201, {
+        asset: { id: result.asset.id, url: assetUrl(result.asset.id), bytes: result.asset.bytes },
+      });
       return true;
     }
 
@@ -219,6 +293,12 @@ export function createHttpHandler({ db, auth, mailer, baseURL, secret }: HttpOpt
   };
 }
 
+const REFUSALS: Record<'type' | 'size' | 'corrupt', string> = {
+  type: 'that is not an image this server accepts (PNG, JPEG, GIF or WebP)',
+  size: `images are limited to ${MAX_ASSET_BYTES / (1024 * 1024)} MB`,
+  corrupt: 'that file is not the kind of image it says it is',
+};
+
 function forbidden(response: ServerResponse): boolean {
   send(response, 403, { error: 'you do not have permission to do that' });
   return true;
@@ -235,6 +315,21 @@ function send(response: ServerResponse, status: number, body: unknown): void {
 
 /** Bounded, because an unbounded body on an unauthenticated route is a way in. */
 const MAX_BODY_BYTES = 64 * 1024;
+
+/** The whole body, or undefined if it goes over the limit. */
+async function readBody(request: IncomingMessage, limit: number): Promise<Buffer | undefined> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+
+  for await (const chunk of request) {
+    size += (chunk as Buffer).byteLength;
+    // Stop reading rather than buffering a body that is already refused.
+    if (size > limit) return undefined;
+    chunks.push(chunk as Buffer);
+  }
+
+  return Buffer.concat(chunks);
+}
 
 async function readJson(request: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
