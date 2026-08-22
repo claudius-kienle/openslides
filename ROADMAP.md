@@ -66,46 +66,36 @@ in which each item stops being optional for a real user.
 - [x] `tests/accounts.spec.ts`: two accounts, one deck — the invited one watches,
       cannot write, is promoted, and a third is not told the deck exists
 
-## Next
-
 ### Round 5 — a usable MVP
 
 Three things have to work before any of the rest is worth having: a deck can be
 written, it can be written by several people at once, and it can be presented.
-Each of the three has a hole in it, and most of the holes are small.
 
-- [ ] **Collaboration that survives a second machine.** The socket URL falls
-      back to `ws://127.0.0.1:1234`, so a second PC opening the first one's
-      address connects to *its own* localhost and silently stays local. The fix
-      is to derive it from the page's origin and proxy `/collab` the way `/api`
-      is already proxied — the socket stops being separately configured.
-- [ ] **An origin to deploy to.** `apps/collab` answers `/api/*` and nothing
-      else, so a built `apps/web` has nowhere to live. Serving it from the same
-      process makes the app, the API and the socket one URL.
-- [ ] **Present from the slide you are on.** `PresentationEngine.mount` already
-      takes a `slideIndex`; the route does not pass one, so presenting always
-      starts at slide one.
-- [ ] **A presentation that does not flash.** Every remote keystroke replaces
-      the whole `<section>` list and re-syncs reveal. Debouncing, and skipping
-      the sync when the rendered HTML is unchanged, is the whole fix.
-- [ ] **A keyboard path into the canvas.** Double-click is the only way into a
-      text box and there is no way to reach an element without a mouse. Enter
-      and F2 to edit, Tab to cycle, and a new text box that is already focused.
-- [ ] **The shortcuts people try first.** ⌘S (which currently opens the
-      browser's save dialog), ⌘0 and ⌘± for zoom, ↑/↓ between slides, F5 to
-      present, ⌘B/⌘I outside a text box, `t` and `s` to insert. All of them are
-      rows in `packages/editor/src/commands.ts`, which the shortcut sheet, the
-      tooltips and the context menu already read.
-- [ ] **A canvas that can be zoomed into.** The toolbar offers 200% and the
-      viewport is `overflow: hidden`, so everything past "fit" is clipped with
-      no way to pan.
-- [ ] **A clipboard that leaves the tab.** `copy` writes to the system
-      clipboard and `paste` never reads it, and nothing listens for a paste —
-      so text from outside the application cannot be pasted at all.
-- [ ] **Images that exist.** The Image button inserts an element with an empty
-      `src`; the only way to fill it is to type a URL into the inspector.
-      Upload, drag-and-drop and paste, against deck-scoped storage on the
-      server.
+- [x] The document socket follows the page's origin, and `/collab` is proxied
+      the way `/api` already was — two machines collaborate with nothing
+      configured. Before it, a second PC dialled its own localhost and silently
+      edited a private copy
+- [x] One origin to deploy to: `pixi run start` serves the built application,
+      the API and the socket from one process
+- [x] Presenting starts on the slide you were editing, and a co-author's typing
+      no longer makes the projected deck blink
+- [x] A keyboard path onto the canvas: `T` for a text box already waiting for
+      the words, Enter or F2 to edit one, Tab to walk the elements, click away
+      to finish
+- [x] The keys people press first — ⌘S, ⌘0 and ⌘±, ↑/↓ between slides, F5 to
+      present, ⌘B/⌘I outside a box, ⌘K inside one
+- [x] A canvas that scrolls and pans, so zooming past "fit" shows the slide
+      instead of cropping it
+- [x] A clipboard that leaves the tab: copy in one window, paste in another,
+      and text from anywhere becomes a text box
+- [x] Images as files — picked, dropped or pasted — stored per deck on the
+      server, readable by exactly the people the deck is readable by
+- [x] `tests/shortcuts.spec.ts` builds a slide without a mouse;
+      `tests/presenting.spec.ts` presents from slide three;
+      `tests/images.spec.ts` drops a picture, presents it, and watches a
+      stranger fail to fetch it
+
+## Next
 
 ### Getting a deck out of the browser
 
@@ -116,7 +106,8 @@ That is the sharpest remaining limit.
       reveal needs; this is a print stylesheet and a headless run, not a second
       renderer.
 - [ ] **Static bundle export.** Same entry point, plus `deck.css` and assets
-      inlined — a folder that opens offline with no server.
+      inlined — a folder that opens offline with no server. Uploaded images are
+      server URLs, so this now has files to copy as well as CSS to inline.
 - [ ] **Import.** Markdown and existing reveal HTML into `DeckOp[]`. Anything
       that produces ops needs no new document concepts.
 - [ ] **Share links.** A room name plus a capability token; `apps/collab`
@@ -142,16 +133,21 @@ That is the sharpest remaining limit.
 
 ### Media and content
 
-- [ ] **Image upload.** Images are URLs today. Needs storage, a size budget, and
-      a decision about whether assets travel in the bundle export.
 - [ ] **Themes.** A named palette and type scale applied per deck, resolved in
-      `packages/render` so both renderers stay identical by construction.
+      `packages/render` so both renderers stay identical by construction. It is
+      also what fixes a smaller thing: a new text box takes the deck's default
+      colour, which on a dark slide background can be invisible until somebody
+      sets it by hand.
 - [ ] **Slide masters / layouts.** Placeholder-driven new slides, so "Title and
       body" is one click rather than two text boxes and a guess.
 - [ ] **Vertical slides.** reveal supports them; the schema currently models a
       flat sequence.
 - [ ] **Tables and charts** as element types. Three registries, one new key
       each; TypeScript points at every site.
+- [ ] **Unreferenced images.** Deleting the element that showed one leaves the
+      file on disk; only deleting the deck frees anything. A sweep needs to read
+      the document, which is the first thing that would make the server look
+      inside a deck — so it wants deciding rather than doing.
 
 ### Collaboration, continued
 
@@ -206,7 +202,7 @@ in the CRDT.
 - [ ] **Drop the redundant "1 selected" line** in the inspector's ARRANGE
       section.
 - [ ] **Accessibility pass.** Radix brings roles and focus management to the
-      chrome; the canvas itself is still mouse-first and has no keyboard path to
-      selecting an element.
+      chrome, and Tab now walks the canvas — what is left is the rest of it:
+      announcing a selection, and a screen-reader account of what a slide holds.
 - [ ] **Mobile and tablet.** Currently unconsidered — the editor assumes a
       pointer and a wide window.

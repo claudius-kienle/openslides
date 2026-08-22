@@ -8,16 +8,22 @@ Round one retired the project's biggest architectural risk — **a slide built i
 the editor must be pixel-identical when reveal.js presents it** — and put every
 third-party dependency behind a boundary we own. Round two made the editor able
 to author a deck. Round three made two people able to author it at once. Round
-four made a deck belong to someone.
+four made a deck belong to someone. Round five went looking for the reasons it
+was not yet usable, and fixed them: two machines could not actually collaborate,
+presenting always started at slide one, the canvas could not be reached from the
+keyboard, and there was no way to put a picture you owned on a slide.
 
 None of it is asserted on trust: `tests/parity.spec.ts` screenshots the two
 renderers and reports **0.0000% of pixels differ**, `tests/authoring.spec.ts`
 builds a deck from an empty document through the interface, then presents it and
 steps its fragments, `tests/collaboration.spec.ts` runs two browsers against a
 real server — including taking one offline, editing on both sides, and
-reconnecting — and `tests/accounts.spec.ts` signs two people in through the real
+reconnecting — `tests/accounts.spec.ts` signs two people in through the real
 magic-link flow and checks that the invited one can watch a deck, cannot change
-it, and that a third person is not even told it exists.
+it, and that a third person is not even told it exists, `tests/shortcuts.spec.ts`
+builds a slide without touching the mouse, `tests/presenting.spec.ts` presents
+from the slide the editor was on, and `tests/images.spec.ts` drops a picture onto
+a slide, presents it, and watches a stranger holding its URL get a 404.
 
 ## Running it
 
@@ -25,24 +31,35 @@ Everything goes through [pixi](https://pixi.sh), which provides Node and pnpm:
 
 ```bash
 pixi run dev        # http://localhost:5173
-pixi run collab     # the collaboration server, on ws://127.0.0.1:1234
+pixi run collab     # the server: API, socket and database, on port 1234
+pixi run start      # the whole product on one port: built app + server
 pixi run test       # unit tests (vitest)
 pixi run test:e2e   # browser tests, including the parity check (playwright)
 pixi run typecheck
 pixi run build
 ```
 
-Both processes are needed: copy `.env.example` to `.env`, then run `pixi run
-collab` beside `pixi run dev`. Every deck belongs to an account, so the server
-is where decks live — though an *open* deck keeps working when it goes away.
+For development both processes are needed: copy `.env.example` to `.env`, then
+run `pixi run collab` beside `pixi run dev`. Every deck belongs to an account, so
+the server is where decks live — though an *open* deck keeps working when it goes
+away.
+
+**The socket is not configured anywhere.** The browser derives it from the page
+it was served by — `ws(s)://<this host>/collab`, proxied to the server in
+development exactly as `/api` already is. That is what makes a second machine
+work: a hard-coded `127.0.0.1` is correct on the machine running the server and,
+on anybody else's, is *their* localhost, which fails quietly and leaves them
+editing a private copy of a deck they think they are sharing. `pixi run start`
+serves the built application from the server process, so a deployment is one
+origin and one command.
 
 With no `SMTP_*` configured the server runs a development mailer: sign-in links
 are printed to its log and written to `.data/mail/`, so you can sign in on a
 laptop with no mail server anywhere in sight.
 
-To open it from a phone on the same network, set `BETTER_AUTH_URL` to the
-laptop's address — a sign-in link is built against it, and one pointing at
-`localhost` sends the phone to itself.
+To open it from another machine on the same network, set `BETTER_AUTH_URL` to
+the laptop's address — a sign-in link is built against it, and one pointing at
+`localhost` sends the visitor to themselves. Nothing else needs setting.
 
 | Route | What it is |
 | --- | --- |
@@ -50,7 +67,7 @@ laptop's address — a sign-in link is built against it, and one pointing at
 | `#/signin` | One email field. There is no password. |
 | `#/decks` | Your library: decks you own and decks other people have shared with you. |
 | `#/edit?id=…` | The editor, on a deck that belongs to an account. |
-| `#/present?id=…` | The same deck through reveal.js — what you just authored, following further edits live. |
+| `#/present?id=…&slide=n` | The same deck through reveal.js, starting on the slide you were editing — and following further edits live. |
 | `#/parity` | **Development only.** Both renderers stacked, with difference blending — identical pixels go black. It is the instrument `tests/parity.spec.ts` photographs, and a built application does not include it. |
 
 Everything except the first three requires a session, and says so by sending you
@@ -77,9 +94,10 @@ store-yjs           present                editor
 
 apps/collab  Hocuspocus + SQLite + Better Auth: a relay, a database, and the
              smallest amount of application logic that lets it refuse someone —
-             who owns a deck and who was invited to it. It still knows nothing
-             about slides. No package imports it; the browser reaches it over a
-             socket and a small HTTP API.
+             who owns a deck, who was invited to it, and which images belong to
+             it. It still knows nothing about slides. No package imports it; the
+             browser reaches it over a socket and a small HTTP API, and in
+             production it serves the built application from the same origin.
 ```
 
 No package imports from one below it in that list; that rule is encoded in each
@@ -97,6 +115,7 @@ rather than a lint warning.
 | Presence | `PresencePort` (`packages/core/src/ports/presence.ts`) | Yjs awareness in `store-yjs/src/presence.ts` | one file |
 | Accounts | `onAuthenticate` + the deck API (`apps/collab/src/auth/`) | Better Auth, magic links | one directory |
 | Mail | `Mailer` (`apps/collab/src/mail.ts`) | nodemailer over SMTP | one function |
+| Image storage | `ImageUploader` (`packages/core/src/ports/assets.ts`) | `apps/collab/src/assets.ts`, per deck on disk | one function |
 | Syntax highlighting | `Highlighter` (`packages/render/src/highlight.ts`) | highlight.js | one adapter |
 | Direct manipulation | `<TransformLayer>`, `<MarqueeLayer>` | react-moveable, react-selecto | two components |
 
@@ -123,13 +142,21 @@ slide itself.
 
 Insert all six element types; drag, resize and rotate with snapping; marquee and
 group selection; group/ungroup, align, distribute, z-order, lock, nudge;
-copy/paste/duplicate; a slide sidebar with drag-reordering and **live
-thumbnails** (real `StageView` renders, not screenshots); an inspector for
-geometry, appearance and per-type properties; per-slide transitions,
-backgrounds and speaker notes; rich text via TipTap on double-click; fragments
-with a drag-to-reorder panel; auto-animate pairing across slides;
-syntax-highlighted code; and, in a shared room, collaborators' avatars, their
-selections and their cursors.
+copy/paste/duplicate through the system clipboard, so a second window and the
+rest of the desktop are in it too; a slide sidebar with drag-reordering and
+**live thumbnails** (real `StageView` renders, not screenshots); an inspector for
+geometry, appearance and per-type properties; per-slide transitions, backgrounds
+and speaker notes; rich text via TipTap; images picked, dropped or pasted as
+files; fragments with a drag-to-reorder panel; auto-animate pairing across
+slides; syntax-highlighted code; a canvas that zooms, scrolls and pans; and, in a
+shared room, collaborators' avatars, their selections and their cursors.
+
+**It can be driven from the keyboard.** `T` makes a text box that is already
+waiting for the words; Enter or F2 opens the selected one and clicking away
+finishes it; Tab walks the elements in the order they are drawn; the arrows nudge
+a selection and move between slides when there is none; ⌘0 and ⌘± zoom; F5
+presents from the slide you are on. The `?` sheet lists all of it, because the
+sheet is generated from the same table the keys are bound from.
 
 The chrome is shaped the way people already expect a slide editor to be shaped,
 because a first-time user should not have to be told anything:
@@ -248,12 +275,14 @@ decision: the socket is what enforces a role, and the socket is not connected.
 ## What is not here yet
 
 Comments, revision history, teams and organisations above per-deck membership,
-anonymous share links, media upload, PDF and static-bundle export, import,
+anonymous share links, a speaker view, PDF and static-bundle export, import,
 themes, vertical slides, Docker Compose, CI.
 
 The seams they attach to already exist: `renderStandaloneHTML` for the offline
 bundle, three total element registries for new element types, and the deck API
-for anything that needs to know who someone is.
+for anything that needs to know who someone is. Export has one new obligation:
+an uploaded image is a URL on the server, so a bundle has files to copy as well
+as CSS to inline.
 
 A magic link is a bearer token in an inbox: whoever reads the mail is the user.
 That is the accepted trade of the method, mitigated by a ten-minute single-use
