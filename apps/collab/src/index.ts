@@ -26,7 +26,14 @@ import { createPersistence } from './persistence.ts';
  * tried because the process is started by pnpm from `apps/collab` while the
  * file a person edits lives at the root of the workspace — and having to know
  * that is not a good first five minutes.
+ *
+ * The real environment wins over the file. `process.loadEnvFile` overwrites
+ * what is already set, which is the wrong way round: it means a `.env` written
+ * for a laptop silently overrides the variables a test run, a container or a
+ * service manager passed in deliberately — including which database to use and
+ * which mail account to send from.
  */
+const environment = { ...process.env };
 for (const candidate of ['.env', fileURLToPath(new URL('../../../.env', import.meta.url))]) {
   try {
     process.loadEnvFile(candidate);
@@ -34,6 +41,7 @@ for (const candidate of ['.env', fileURLToPath(new URL('../../../.env', import.m
     // Not there. That is a normal way to run this.
   }
 }
+Object.assign(process.env, environment);
 
 const port = Number(process.env.COLLAB_PORT ?? 1234);
 const file = process.env.COLLAB_DB ?? '.data/collab.sqlite';
@@ -57,7 +65,16 @@ const mailer = createMailer({
  * `pnpm dev` and every pre-accounts test expect.
  */
 const auth = secret
-  ? createAuth({ db, mailer, secret, baseURL, signup, trustProxy: process.env.TRUST_PROXY === '1' })
+  ? createAuth({
+      db,
+      mailer,
+      secret,
+      baseURL,
+      signup,
+      trustProxy: process.env.TRUST_PROXY === '1',
+      rateLimit: process.env.AUTH_RATE_LIMIT !== 'off',
+      extraOrigins: (process.env.AUTH_TRUSTED_ORIGINS ?? '').split(',').filter(Boolean),
+    })
   : undefined;
 
 if (auth) {

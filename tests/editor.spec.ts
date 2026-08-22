@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { address, newDeck, signIn } from './session.ts';
 
 /**
  * The `DeckStore` contract as the editor exercises it: a gesture writes the
@@ -14,8 +15,10 @@ import { expect, test, type Page } from '@playwright/test';
 const TITLE = '.os-canvas [data-el-id="el_title"]';
 const SUBTITLE = '.os-canvas [data-el-id="el_sub"]';
 
+/** The example deck, which is where `el_title` and `el_sub` come from. */
 async function openEditor(page: Page): Promise<void> {
-  await page.goto('/#/edit?fresh');
+  await signIn(page, address('editor'));
+  await newDeck(page, { seed: 'example' });
   await page.waitForSelector(TITLE);
 }
 
@@ -107,17 +110,14 @@ test('a marquee selects several elements and they transform as a group', async (
   expect(after.title.left - before.title.left).toBeCloseTo(after.sub.left - before.sub.left, 3);
 });
 
-/** Resetting lives in the header's deck menu now, not on a button of its own. */
-async function resetDeck(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Deck menu' }).click();
-  await page.getByRole('menuitem', { name: /Reset this deck/ }).click();
-}
-
-test('the deck survives a reload when persistence is on', async ({ page }) => {
-  await page.goto('/#/edit');
-  await page.waitForSelector(TITLE);
-  await resetDeck(page);
-  await page.waitForSelector(TITLE);
+/**
+ * The document is written in two places at once now — this browser's IndexedDB
+ * and the server — and a reload has to find the same deck either way. It is the
+ * cheapest possible check that an edit is being persisted at all rather than
+ * held in memory until the tab closes.
+ */
+test('the deck survives a reload', async ({ page }) => {
+  await openEditor(page);
 
   const before = await boxOf(page, TITLE);
   await page.locator(TITLE).click();

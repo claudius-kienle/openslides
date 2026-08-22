@@ -2,7 +2,8 @@ import * as Dropdown from '@radix-ui/react-dropdown-menu';
 import { ChevronDown, MonitorPlay, Plus, Share2, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type DeckSummary } from '../api.ts';
-import { signOut, useSession } from '../auth-client.ts';
+import { signOut } from '../auth-client.ts';
+import { useRequiredSession } from '../session.ts';
 import { ShareDialog } from './ShareDialog.tsx';
 
 /**
@@ -15,7 +16,7 @@ import { ShareDialog } from './ShareDialog.tsx';
  * on someone who only wants to find the deck they were sent.
  */
 export function DecksRoute() {
-  const { data: session, isPending } = useSession();
+  const { user, pending } = useRequiredSession();
   const [decks, setDecks] = useState<DeckSummary[] | null>(null);
   const [sharing, setSharing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -28,27 +29,22 @@ export function DecksRoute() {
   }, []);
 
   useEffect(() => {
-    if (isPending) return;
-    if (!session) {
-      window.location.hash = '#/signin';
-      return;
-    }
-    reload();
-  }, [isPending, session, reload]);
+    if (user) reload();
+  }, [user, reload]);
 
-  const create = async (): Promise<void> => {
-    const deck = await api.createDeck('Untitled deck');
-    window.location.hash = `#/edit?id=${deck.id}`;
+  const create = async (seed?: 'example'): Promise<void> => {
+    const deck = await api.createDeck(seed ? 'Example deck' : 'Untitled deck');
+    window.location.hash = `#/edit?id=${deck.id}${seed ? '&seed=example' : ''}`;
   };
 
-  if (isPending || !session) return <Centered>Loading…</Centered>;
+  if (pending || !user) return <Centered>Loading…</Centered>;
 
   return (
     <div className="h-full overflow-auto bg-[#0b0d12]">
       <header className="flex items-center gap-3 border-b border-[#1e2430] bg-[#0f1117] px-4 py-2">
         <span className="text-sm font-semibold text-slate-200">openslides</span>
         <div className="flex-1" />
-        <AccountMenu email={session.user.email} name={session.user.name} />
+        <AccountMenu email={user.email} name={user.name ?? undefined} />
       </header>
 
       <main className="mx-auto w-full max-w-3xl px-4 py-10">
@@ -56,7 +52,7 @@ export function DecksRoute() {
           <h1 className="text-xl font-semibold text-slate-100">Your decks</h1>
           <button
             type="button"
-            onClick={create}
+            onClick={() => void create()}
             className="flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-blue-50 hover:bg-blue-600"
           >
             <Plus size={14} /> New deck
@@ -66,9 +62,19 @@ export function DecksRoute() {
         {error && <p className="mt-4 text-sm text-rose-400">{error}</p>}
 
         {decks?.length === 0 && (
-          <p className="mt-10 rounded-lg border border-dashed border-[#2a3446] p-10 text-center text-sm text-slate-500">
-            Nothing here yet. A new deck opens straight into the editor.
-          </p>
+          <div className="mt-10 rounded-lg border border-dashed border-[#2a3446] p-10 text-center">
+            <p className="text-sm text-slate-500">Nothing here yet.</p>
+            <button
+              type="button"
+              onClick={() => void create('example')}
+              className="mt-3 text-sm text-slate-400 underline hover:text-slate-200"
+            >
+              Start from the example deck
+            </button>
+            <p className="mt-1 text-xs text-slate-600">
+              — a couple of slides that show what the editor does.
+            </p>
+          </div>
         )}
 
         <ul className="mt-4 divide-y divide-[#1e2430]">
@@ -173,7 +179,7 @@ export function AccountMenu({ email, name }: { email: string; name?: string }) {
             className="cursor-pointer rounded px-2 py-1.5 outline-none data-[highlighted]:bg-[#1a2130]"
             onSelect={() => {
               void signOut().then(() => {
-                window.location.hash = '#/signin';
+                window.location.hash = '#/';
               });
             }}
           >

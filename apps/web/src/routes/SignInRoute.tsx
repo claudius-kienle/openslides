@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sendSignInLink, useSession } from '../auth-client.ts';
+import { nextAfterSignIn } from '../session.ts';
 
 /**
  * Signing in, which is one field.
@@ -16,7 +17,7 @@ export function SignInRoute() {
   const [error, setError] = useState<string | null>(null);
 
   if (!isPending && session) {
-    window.location.hash = '#/decks';
+    window.location.hash = nextAfterSignIn();
     return null;
   }
 
@@ -25,7 +26,9 @@ export function SignInRoute() {
     setState('sending');
     setError(null);
     try {
-      await sendSignInLink(email);
+      // The link comes back to wherever they were headed — the deck somebody
+      // shared with them, most often, rather than a library they have to search.
+      await sendSignInLink(email, `/${nextAfterSignIn()}`);
       setState('sent');
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'could not send the link');
@@ -86,11 +89,9 @@ export function SignInRoute() {
         )}
 
         <p className="mt-8 text-center text-xs text-slate-600">
-          Or{' '}
-          <a className="underline hover:text-slate-400" href="#/edit">
-            keep working locally
-          </a>{' '}
-          — the editor needs no account.
+          <a className="underline hover:text-slate-400" href="#/">
+            What is openslides?
+          </a>
         </p>
       </div>
     </div>

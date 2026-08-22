@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { address, newDeck, signIn } from './session.ts';
 
 /**
  * Round 2's exit criterion: a deck built entirely through the interface.
@@ -11,20 +12,17 @@ const CANVAS = '.os-canvas .os-stage--edit';
 const EL = (id?: string) => `.os-canvas .os-el${id ? `[data-el-id="${id}"]` : ''}`;
 
 async function openEmptyEditor(page: Page): Promise<void> {
-  await page.goto('/#/edit?fresh&empty');
-  await page.waitForSelector(CANVAS);
+  await signIn(page, address('authoring'));
+  await newDeck(page);
 }
 
 /**
- * A named, persisted deck — the same one `#/present` will open. Deleting it
- * first keeps the test independent of whatever the browser profile already has.
+ * A deck the presentation route can open afterwards, which is the point of the
+ * two tests that use it: what you authored is what presents.
  */
-async function openNamedDeck(page: Page, name: string): Promise<void> {
-  await page.goto('/#/edit?empty&deck=' + name);
-  await page.waitForSelector(CANVAS);
-  await page.evaluate((key) => indexedDB.deleteDatabase(key), `openslides-${name}`);
-  await page.reload();
-  await page.waitForSelector(CANVAS);
+async function openDeckToPresent(page: Page, title: string): Promise<string> {
+  await signIn(page, address('authoring'));
+  return newDeck(page, { title });
 }
 
 /**
@@ -215,7 +213,7 @@ test('adds, duplicates and reorders slides', async ({ page }) => {
 });
 
 test('a fragment sequence is authored in the panel and steps in the presentation', async ({ page }) => {
-  await openNamedDeck(page, 'fragment-test');
+  const deckId = await openDeckToPresent(page, 'fragment-test');
   const first = await insert(page, 'Shape');
   await place(page, 40, 40);
   const second = await insert(page, 'Text');
@@ -234,7 +232,7 @@ test('a fragment sequence is authored in the panel and steps in the presentation
   await expect(page.locator('.os-fragment__index').first()).toHaveText('1');
 
   // The exit criterion: the authored deck presents, and the fragments step.
-  await page.goto('/#/present?deck=fragment-test');
+  await page.goto(`/#/present?id=${deckId}`);
   // Every element on this slide is a fragment, so they are all correctly hidden
   // until stepped — wait for them to exist, not to be visible.
   await page.waitForSelector('.reveal .os-el', { state: 'attached' });
@@ -250,7 +248,7 @@ test('a fragment sequence is authored in the panel and steps in the presentation
 });
 
 test('auto-animate pairs an element with one on the previous slide', async ({ page }) => {
-  await openNamedDeck(page, 'autoanimate-test');
+  const deckId = await openDeckToPresent(page, 'autoanimate-test');
   await insert(page, 'Shape');
   await place(page, 40, 40);
 
@@ -267,7 +265,7 @@ test('auto-animate pairs an element with one on the previous slide', async ({ pa
     .locator('select')
     .selectOption({ index: 1 });
 
-  await page.goto('/#/present?deck=autoanimate-test');
+  await page.goto(`/#/present?id=${deckId}`);
   await page.waitForSelector('.reveal .os-el', { state: 'attached' });
 
   const ids = await page.locator('.reveal .os-el[data-id]').evaluateAll((nodes) =>

@@ -60,7 +60,9 @@ in which each item stops being optional for a real user.
 - [x] Roles — owner, editor, viewer — enforced on the socket *and* in the editor
 - [x] HMAC tickets bound to one deck, minted per connection
 - [x] `Mailer` port: SMTP for real, a spool file for development and tests
-- [x] Signed out, the editor is unchanged: no session, no network, no wall
+- [x] A landing page at the root, and sign-in required for every deck route —
+      with the deck you were headed for remembered across the mail
+- [x] Offline: an opened deck reopens from its local copy when the server is away
 - [x] `tests/accounts.spec.ts`: two accounts, one deck — the invited one watches,
       cannot write, is promoted, and a third is not told the deck exists
 
@@ -90,6 +92,9 @@ That is the sharpest remaining limit.
       table and a second place to resolve a role, not a new idea.
 - [ ] **Profile.** A person can be renamed only by the local part of their
       address; there is no screen for changing it or for choosing a colour.
+- [ ] **A way back to the account-free editor.** Removing local decks made the
+      product coherent and cost a demo: there is now nothing to show someone
+      without asking for their email address.
 - [ ] **Duplicating a deck**, and moving a local deck into an account.
 - [ ] **Server-side awareness validation**, so a peer cannot claim a name that
       is not theirs.

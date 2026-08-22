@@ -22,6 +22,12 @@ export interface AuthOptions {
   secret: string;
   /** Where the *application* is served — the link has to open in the browser. */
   baseURL: string;
+  /**
+   * Origins allowed to call the API and to be redirected to. `baseURL` is
+   * always one; the rest exist because a laptop serving to a phone is reached
+   * by two names at once — `localhost` and its address on the network.
+   */
+  extraOrigins?: string[];
   /** `invite-only` refuses accounts that were not invited to a deck. */
   signup: 'open' | 'invite-only';
   /**
@@ -31,20 +37,36 @@ export interface AuthOptions {
    * server *overwrites* it.
    */
   trustProxy: boolean;
+  /**
+   * Off only where the caller is not the public — a browser test suite signing
+   * in a dozen times a minute shares one bucket with everybody else when no
+   * client IP can be resolved, and is indistinguishable from an attack.
+   */
+  rateLimit?: boolean;
 }
 
 /** Long enough to switch to a mail client, short enough to be worthless later. */
 const LINK_TTL_SECONDS = 600;
 
-export function createAuth({ db, mailer, secret, baseURL, signup, trustProxy }: AuthOptions) {
+export function createAuth({
+  db,
+  mailer,
+  secret,
+  baseURL,
+  signup,
+  trustProxy,
+  rateLimit = true,
+  extraOrigins = [],
+}: AuthOptions) {
   return betterAuth({
     database: db,
     secret,
     baseURL,
     // The app and the API share an origin in every supported deployment; this
-    // is the escape hatch for a split one.
-    trustedOrigins: [baseURL],
-    rateLimit: { enabled: true },
+    // is the escape hatch for a split one, and for a development machine
+    // answering to more than one name.
+    trustedOrigins: [baseURL, ...extraOrigins],
+    rateLimit: { enabled: rateLimit },
     // Without a trusted header every caller shares one bucket, which is coarse
     // but never wrong in the dangerous direction.
     ...(trustProxy ? { advanced: { ipAddress: { ipAddressHeaders: ['x-forwarded-for'] } } } : {}),

@@ -32,21 +32,30 @@ pixi run typecheck
 pixi run build
 ```
 
-For collaboration and accounts, run `pixi run collab` beside `pixi run dev` and
-copy `.env.example` to `.env`. The editor works with the server down — it is
-just no longer shared — so starting it is optional.
+Both processes are needed: copy `.env.example` to `.env`, then run `pixi run
+collab` beside `pixi run dev`. Every deck belongs to an account, so the server
+is where decks live — though an *open* deck keeps working when it goes away.
 
 With no `SMTP_*` configured the server runs a development mailer: sign-in links
 are printed to its log and written to `.data/mail/`, so you can sign in on a
 laptop with no mail server anywhere in sight.
 
+To open it from a phone on the same network, set `BETTER_AUTH_URL` to the
+laptop's address — a sign-in link is built against it, and one pointing at
+`localhost` sends the phone to itself.
+
 | Route | What it is |
 | --- | --- |
-| `#/edit` | The editor. `?id=<uuid>` opens a deck that belongs to an account; `?deck=<name>` a local one, with `?empty` to start blank, `?fresh` to make it throwaway, and `?collab` to join an ad-hoc room (`?collab=<room>` names one). |
-| `#/decks` | Your library: decks you own and decks other people have shared with you. |
+| `#/` | The landing page — what this is, and a way in. Signed in, it steps aside for your library. |
 | `#/signin` | One email field. There is no password. |
-| `#/present` | The same stored deck through reveal.js — what you just authored, not a fixture. |
-| `#/parity` | Both stacked, with difference blending — identical pixels go black. |
+| `#/decks` | Your library: decks you own and decks other people have shared with you. |
+| `#/edit?id=…` | The editor, on a deck that belongs to an account. |
+| `#/present?id=…` | The same deck through reveal.js — what you just authored, following further edits live. |
+| `#/parity` | Both renderers stacked, with difference blending — identical pixels go black. It mounts a fixture and needs no account, because it belongs to the test suite. |
+
+Everything except the first three requires a session, and says so by sending you
+to sign in and then *back to where you were going* — following a link to a deck
+somebody shared should end at that deck, not at a library you have to search.
 
 ## Architecture
 
@@ -195,7 +204,7 @@ returns. `store-yjs/src/local-first.test.ts` holds that line.
 
 ## Accounts and sharing
 
-Sign-in is a magic link and nothing else. No password to hash, leak, reset or
+Every deck belongs to an account, and sign-in is a magic link and nothing else. No password to hash, leak, reset or
 support — and, the reason it was chosen over the alternatives, **inviting a
 stranger and signing them in are the same flow**: you share a deck with an
 address, they get one mail, and the deck is waiting for them when they follow
@@ -216,16 +225,18 @@ to a single deck: without that, a ticket for a deck you own would open every
 other deck on the server.
 
 **Rooms come in two kinds, governed differently on purpose.** `deck:<id>` is an
-owned deck and always needs a ticket. Anything else is an ad-hoc room —
-`#/edit?collab=demo`, the local-first path — and keeps the rule it always had:
-open, or gated by a shared `COLLAB_TOKEN`. That split is what lets a laptop keep
-working with no accounts at all while a deployed server can still refuse a
-stranger.
+owned deck and always needs a ticket. Anything else is an ad-hoc room with no
+owner and no guest list, which the application no longer opens but the server
+still serves: open, or gated by a shared `COLLAB_TOKEN`. Keeping the two apart
+is what lets the socket have one rule per namespace instead of one rule with an
+exception in it.
 
-None of it is a login wall. Signed out, the editor is exactly what it was: a
-local document in IndexedDB, no session, no network, nothing to ask permission
-for. `tests/accounts.spec.ts` asserts that too, because it is the property most
-easily broken by accident.
+**Local-first survived the login.** A deck is still a CRDT in this browser's
+IndexedDB, so an open deck keeps working when the server goes away — and the
+role is remembered per deck, which means a reload while offline reopens the
+local copy instead of bouncing you to a sign-in page that cannot answer. The
+header says `Offline` while that is what is happening. It is not a security
+decision: the socket is what enforces a role, and the socket is not connected.
 
 ## What is not here yet
 

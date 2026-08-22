@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { address, newDeck, signIn } from './session.ts';
 
 /**
  * The chrome, tested as what it is: the part of the editor that has to teach
@@ -16,8 +17,8 @@ const EL = (id?: string) => `.os-canvas .os-el${id ? `[data-el-id="${id}"]` : ''
 const FORMATBAR = '.os-formatbar';
 
 async function openEmptyEditor(page: Page): Promise<void> {
-  await page.goto('/#/edit?fresh&empty');
-  await page.waitForSelector(CANVAS);
+  await signIn(page, address('chrome'));
+  await newDeck(page);
 }
 
 test('an empty slide offers a way to fill it', async ({ page }) => {
@@ -108,17 +109,21 @@ test('every shortcut is one keystroke away', async ({ page }) => {
 });
 
 test('the header presents the deck it is editing', async ({ page }) => {
-  await page.goto('/#/edit?deck=chrome-test');
-  await page.waitForSelector(CANVAS);
+  await signIn(page, address('chrome'));
+  const deckId = await newDeck(page);
 
   const present = page.getByRole('link', { name: 'Present' });
-  await expect(present).toHaveAttribute('href', '#/present?deck=chrome-test');
+  await expect(present).toHaveAttribute('href', `#/present?id=${deckId}`);
 
   // Renaming writes to the document, so it survives a reload.
   const title = page.getByLabel('Deck title');
   await title.fill('Quarterly review');
   await title.blur();
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(800);
   await page.reload();
   await expect(page.getByLabel('Deck title')).toHaveValue('Quarterly review');
+
+  // And to the library, which lists the server's copy of the name.
+  await page.goto('/#/decks');
+  await expect(page.getByText('Quarterly review')).toBeVisible();
 });

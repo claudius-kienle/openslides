@@ -5,7 +5,14 @@ import { defineConfig } from 'vite';
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    port: 5173,
+    // The port is configurable so the browser tests can run on one of their own,
+    // beside a development server rather than on top of it.
+    port: Number(process.env.VITE_DEV_PORT ?? 5173),
+    // Bind every interface, so the deck can be opened from a phone on the same
+    // network. `strictPort` because a silently different port would break the
+    // sign-in links, which are built against a configured URL.
+    host: true,
+    strictPort: true,
     /*
      * The API and the app share an origin in the browser, so the session cookie
      * is first-party. Without this it would have to be `SameSite=None`, which

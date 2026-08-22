@@ -1,6 +1,5 @@
-import type { DeckStore, PeerUser } from '@openslides/core';
-import * as Dropdown from '@radix-ui/react-dropdown-menu';
-import { ChevronDown, Eye, MonitorPlay, Share2 } from 'lucide-react';
+import type { DeckStore } from '@openslides/core';
+import { CloudOff, Eye, MonitorPlay, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, type DeckRole } from '../api.ts';
 import { AccountMenu } from './DecksRoute.tsx';
@@ -14,48 +13,28 @@ import { ShareDialog } from './ShareDialog.tsx';
  * building the thing, and confusing for anyone opening it to make a deck: the
  * first row of the product told them about its test harness.
  *
- * It now serves both kinds of document. A local deck gets its name, a Present
- * button and the reset action it always had. A deck that belongs to an account
- * gets sharing, the account menu, and — when this person may only watch — the
- * one piece of chrome that has to be unmissable: a badge saying so.
+ * It carries the deck's name, who you are, and the two things a person wants
+ * from a deck that other people can see: sharing it, and presenting it. When
+ * this account may only watch, that is said here too — a badge, not a silently
+ * different interface.
  */
 export interface EditorHeaderProps {
   store: DeckStore;
-  /** Where the Present button goes. The route knows how its deck is addressed. */
-  presentUrl: string;
-  /** Set for a deck that lives on the server; enables sharing and renaming it. */
-  deckId?: string;
-  role?: DeckRole;
-  account?: { email: string; name?: string | null };
-  /** IndexedDB key, for the local reset action. */
-  storageKey?: string;
-  /** A throwaway document has nothing for the presentation route to open. */
-  ephemeral?: boolean;
-  room: string | null;
-  user: PeerUser;
+  deckId: string;
+  role: DeckRole;
+  /** The server could not be reached; this is the local copy of the deck. */
+  offline?: boolean;
+  account: { email: string; name?: string | null };
 }
 
-export function EditorHeader({
-  store,
-  presentUrl,
-  deckId,
-  role,
-  account,
-  storageKey,
-  ephemeral = false,
-  room,
-  user,
-}: EditorHeaderProps) {
+export function EditorHeader({ store, deckId, role, offline = false, account }: EditorHeaderProps) {
   const deck = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [sharing, setSharing] = useState(false);
   const readOnly = role === 'viewer';
 
   return (
     <header className="flex flex-none items-center gap-3 border-b border-[#1e2430] bg-[#0f1117] px-3 py-1.5">
-      <a
-        href={account ? '#/decks' : '#/edit'}
-        className="select-none text-sm font-semibold text-slate-200 hover:text-white"
-      >
+      <a href="#/decks" className="select-none text-sm font-semibold text-slate-200 hover:text-white">
         openslides
       </a>
 
@@ -66,7 +45,7 @@ export function EditorHeader({
           store.apply([{ kind: 'meta.patch', patch: { title } }]);
           // The library lists the server's copy of the name, so it has to hear
           // about this too — but not on every keystroke.
-          if (deckId) queueRename(deckId, title);
+          queueRename(deckId, title);
         }}
       />
 
@@ -76,50 +55,38 @@ export function EditorHeader({
         </span>
       )}
 
-      <div className="flex-1" />
-
-      {room && !account && (
-        <span className="hidden text-xs text-slate-500 sm:inline">
-          shared as <span style={{ color: user.colour }}>{user.name}</span>
+      {offline && (
+        <span
+          className="flex items-center gap-1 rounded bg-[#1a2130] px-2 py-0.5 text-xs text-amber-400"
+          title="Your changes are saved in this browser and will sync when the server is back"
+        >
+          <CloudOff size={12} /> Offline
         </span>
       )}
 
-      {deckId && (
-        <button
-          type="button"
-          onClick={() => setSharing(true)}
-          className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm text-slate-300 hover:bg-[#1a2130]"
-        >
-          <Share2 size={14} /> Share
-        </button>
-      )}
+      <div className="flex-1" />
+
+      <button
+        type="button"
+        onClick={() => setSharing(true)}
+        className="flex items-center gap-1.5 rounded-md px-2.5 py-1 text-sm text-slate-300 hover:bg-[#1a2130]"
+      >
+        <Share2 size={14} /> Share
+      </button>
 
       <a
-        href={ephemeral ? undefined : presentUrl}
+        href={`#/present?id=${deckId}`}
         target="_blank"
         rel="noreferrer"
-        aria-disabled={ephemeral || undefined}
-        title={
-          ephemeral
-            ? 'A throwaway document is not saved, so there is nothing to present'
-            : 'Open this deck in reveal.js'
-        }
-        className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-sm font-medium ${
-          ephemeral
-            ? 'pointer-events-none bg-[#1a2130] text-slate-600'
-            : 'bg-blue-700 text-blue-50 hover:bg-blue-600'
-        }`}
+        title="Open this deck in reveal.js"
+        className="flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1 text-sm font-medium text-blue-50 hover:bg-blue-600"
       >
         <MonitorPlay size={14} /> Present
       </a>
 
-      {account ? (
-        <AccountMenu email={account.email} name={account.name ?? undefined} />
-      ) : (
-        <LocalDeckMenu storageKey={storageKey} ephemeral={ephemeral} />
-      )}
+      <AccountMenu email={account.email} name={account.name ?? undefined} />
 
-      {deckId && <ShareDialog deckId={deckId} open={sharing} onOpenChange={setSharing} />}
+      <ShareDialog deckId={deckId} open={sharing} onOpenChange={setSharing} />
     </header>
   );
 }
@@ -135,53 +102,6 @@ function queueRename(deckId: string, title: string): void {
       // The document already has the name; the library is allowed to lag.
     });
   }, RENAME_QUIET_MS);
-}
-
-function LocalDeckMenu({ storageKey, ephemeral }: { storageKey?: string; ephemeral: boolean }) {
-  return (
-    <Dropdown.Root>
-      <Dropdown.Trigger asChild>
-        <button
-          type="button"
-          aria-label="Deck menu"
-          className="rounded-md px-1.5 py-1 text-slate-400 hover:bg-[#1a2130] hover:text-slate-200"
-        >
-          <ChevronDown size={16} />
-        </button>
-      </Dropdown.Trigger>
-      <Dropdown.Portal>
-        <Dropdown.Content
-          align="end"
-          sideOffset={6}
-          className="min-w-52 rounded-md border border-[#2a3446] bg-[#0f1117] p-1 text-sm text-slate-300 shadow-xl"
-        >
-          <Dropdown.Item
-            className="cursor-pointer rounded px-2 py-1.5 outline-none data-[highlighted]:bg-[#1a2130]"
-            onSelect={() => {
-              window.location.hash = '#/decks';
-            }}
-          >
-            Sign in for shared decks
-          </Dropdown.Item>
-          {storageKey && (
-            <Dropdown.Item
-              className="cursor-pointer rounded px-2 py-1.5 outline-none data-[highlighted]:bg-[#1a2130]"
-              onSelect={() => {
-                indexedDB.deleteDatabase(storageKey);
-                window.location.reload();
-              }}
-            >
-              Reset this deck to the fixture
-            </Dropdown.Item>
-          )}
-          <Dropdown.Separator className="my-1 h-px bg-[#1e2430]" />
-          <Dropdown.Label className="px-2 py-1 text-xs text-slate-500">
-            {ephemeral ? 'Throwaway — nothing is saved' : 'Saved in this browser'}
-          </Dropdown.Label>
-        </Dropdown.Content>
-      </Dropdown.Portal>
-    </Dropdown.Root>
-  );
 }
 
 /**

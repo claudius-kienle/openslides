@@ -8,14 +8,23 @@ export const MAIL_SPOOL = resolve('.data/test-mail');
  * The parity check runs at exactly the deck's logical size, so both renderers
  * scale by 1 and a pixel diff means a real difference rather than a resampling
  * artefact.
+ *
+ * Both servers run on ports of their own, away from the 5173/1234 a person
+ * develops on. `reuseExistingServer` would otherwise hand the suite whatever is
+ * already listening — including a development server reading `.env`, with a
+ * real mail account configured, which is how a test run ends up posting sign-in
+ * links to a stranger's inbox instead of to its own spool file.
  */
+const WEB_PORT = 5273;
+const COLLAB_PORT = 1235;
+const APP_URL = `http://localhost:${WEB_PORT}`;
 export default defineConfig({
   testDir: './tests',
   fullyParallel: false,
   reporter: 'list',
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: 'http://localhost:5173',
+    baseURL: APP_URL,
     viewport: { width: 1280, height: 720 },
     deviceScaleFactor: 1,
   },
@@ -28,26 +37,42 @@ export default defineConfig({
   webServer: [
     {
       command: 'pnpm --filter @openslides/web dev',
-      url: 'http://localhost:5173',
-      reuseExistingServer: true,
-      timeout: 60_000,
-    },
-    {
-      command: 'pnpm --filter @openslides/collab start',
-      url: 'http://127.0.0.1:1234',
+      url: APP_URL,
       reuseExistingServer: true,
       timeout: 60_000,
       env: {
+        VITE_DEV_PORT: String(WEB_PORT),
+        // The application reaches the collaboration server two ways — the API
+        // through Vite's proxy, the document over a socket — and both have to
+        // find the one this run started.
+        VITE_API_TARGET: `http://127.0.0.1:${COLLAB_PORT}`,
+        VITE_COLLAB_URL: `ws://127.0.0.1:${COLLAB_PORT}`,
+      },
+    },
+    {
+      command: 'pnpm --filter @openslides/collab start',
+      url: `http://127.0.0.1:${COLLAB_PORT}`,
+      reuseExistingServer: true,
+      timeout: 60_000,
+      env: {
+        COLLAB_PORT: String(COLLAB_PORT),
         COLLAB_DB: ':memory:',
         // Accounts exist only when the server can sign a session, so the
         // accounts spec needs this. Every other spec uses ad-hoc rooms, which
         // are governed separately and unaffected by it.
         AUTH_SECRET: 'test-secret-for-playwright-only-not-a-real-one',
         // A magic link has to open in the *application*, which proxies /api.
-        BETTER_AUTH_URL: 'http://localhost:5173',
+        BETTER_AUTH_URL: APP_URL,
+        // …and never through a real mail account, whatever `.env` says.
+        SMTP_HOST: '',
+        SMTP_USER: '',
+        SMTP_PASSWORD: '',
         // The mail nobody sends: links are written here, and the accounts spec
         // reads them. This is the test's inbox.
         AUTH_DEV_MAILER: '1',
+        // A suite that signs in a dozen times a minute, all from one address as
+        // far as the server can tell, is exactly what the limit is for.
+        AUTH_RATE_LIMIT: 'off',
         MAIL_SPOOL,
       },
     },

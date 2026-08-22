@@ -1,121 +1,158 @@
 import { DeckEditor } from '@openslides/editor';
 import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError, type DeckRole } from '../api.ts';
-import { useSession } from '../auth-client.ts';
-import { collabRoom, deckKey, serverDeckKey } from '../deck-store.ts';
+import { serverDeckKey } from '../deck-store.ts';
 import { useHashParams } from '../hash.ts';
-import { accountIdentity, loadIdentity } from '../identity.ts';
+import { accountIdentity } from '../identity.ts';
+import { useRequiredSession } from '../session.ts';
 import { useFixtureStore } from '../use-store.ts';
 import { EditorHeader } from './EditorHeader.tsx';
 
 /**
- * The editor, in one of two modes.
+ * The editor, on a deck that belongs to an account.
  *
- * `#/edit?id=<uuid>` opens a deck that belongs to an account: the server says
- * what this person may do with it, and the socket is opened with a ticket that
- * says the same. `#/edit?deck=<name>` — and plain `#/edit` — is the local-first
- * path this application started with, and is deliberately untouched by
- * accounts: no session, no network, no permission to ask for.
+ * The server decides what this person may do with it, and hands out a ticket
+ * that says the same thing to the socket. Everything below is about getting
+ * that answer before the document is opened — see `ServerDeckEditor` for why
+ * the order matters.
  */
 export function EditRoute() {
   const params = useHashParams();
   const id = params.get('id');
+  const { user, pending } = useRequiredSession();
 
-  return id ? <ServerDeck id={id} /> : <LocalDeck />;
-}
+  // `#/edit` with no deck is not a document, it is somebody's bookmark from
+  // before they had a library.
+  useEffect(() => {
+    if (!pending && user && !id) window.location.hash = '#/decks';
+  }, [pending, user, id]);
 
-function LocalDeck() {
-  // `#/edit?fresh` opens a throwaway document — used by the tests, and handy for
-  // demoing without inheriting whatever is in the browser's storage.
-  const params = useHashParams();
-  const fresh = params.has('fresh');
-  const empty = params.has('empty');
-  const key = deckKey(params.get('deck'));
-  // `#/edit?collab` joins a room; without it this route is exactly what it was
-  // before collaboration existed.
-  const room = collabRoom(params, key);
-  const { store, ready } = useFixtureStore({
-    persistenceKey: fresh ? undefined : key,
-    empty,
-    room,
-  });
+  const access = useDeckAccess(id, Boolean(user));
 
-  // Read once per session: a new identity on every render would be a new peer
-  // on every render.
-  const user = useMemo(() => loadIdentity(), []);
-
-  if (!ready || !store) return <Loading />;
+  if (pending || !user || !id) return <Loading />;
+  if (access.status === 'denied') return <NoAccess reason={access.reason} />;
+  if (access.status === 'loading') return <Loading />;
 
   return (
-    <Shell>
-      <EditorHeader
-        store={store}
-        presentUrl={`#/present${params.get('deck') ? `?deck=${encodeURIComponent(params.get('deck') as string)}` : ''}`}
-        storageKey={key}
-        ephemeral={fresh}
-        room={room}
-        user={user}
-      />
-      <div className="min-h-0 flex-1">
-        <DeckEditor store={store} user={room ? user : null} />
-      </div>
-    </Shell>
+    <ServerDeckEditor
+      id={id}
+      role={access.role}
+      title={access.title}
+      offline={access.offline}
+      account={user}
+      /* `?seed=example` fills a brand-new deck with the example document. It
+         applies only while the deck is still empty — seeding is what the store
+         does with an empty room — so it cannot overwrite anybody's work. */
+      seed={params.get('seed') === 'example' ? 'example' : 'empty'}
+    />
   );
 }
 
-type Access = { status: 'loading' } | { status: 'denied'; reason: string } | { status: 'ready'; role: DeckRole };
+type Access =
+  | { status: 'loading' }
+  | { status: 'denied'; reason: string }
+  | { status: 'ready'; role: DeckRole; title: string; offline: boolean };
 
-function ServerDeck({ id }: { id: string }) {
-  const { data: session, isPending } = useSession();
+/**
+ * What this person may do with this deck.
+ *
+ * The role is remembered per deck, and that cache is not an optimisation: with
+ * every document living on the server, an unreachable server would otherwise
+ * mean an editor that refuses to open a deck whose contents are sitting in this
+ * browser's own storage. Offline, the last known answer is used and the header
+ * says so. It is not a security decision — the socket is what enforces the
+ * role, and it is not connected.
+ */
+function useDeckAccess(id: string | null, signedIn: boolean): Access {
   const [access, setAccess] = useState<Access>({ status: 'loading' });
 
   useEffect(() => {
-    if (isPending) return;
-    if (!session) {
-      window.location.hash = `#/signin`;
-      return;
-    }
-
+    if (!id || !signedIn) return;
     let alive = true;
+
     api
       .getDeck(id)
-      .then((detail) => alive && setAccess({ status: 'ready', role: detail.role }))
-      .catch((cause: ApiError) =>
-        alive
-          ? setAccess({
-              status: 'denied',
-              reason:
-                cause.status === 404
-                  ? 'This deck does not exist, or nobody has shared it with you.'
-                  : cause.message,
-            })
-          : undefined,
-      );
+      .then((detail) => {
+        rememberRole(id, detail.role);
+        if (alive)
+          setAccess({ status: 'ready', role: detail.role, title: detail.deck.title, offline: false });
+      })
+      .catch((cause: unknown) => {
+        if (!alive) return;
+
+        if (cause instanceof ApiError) {
+          forgetRole(id);
+          setAccess({
+            status: 'denied',
+            reason:
+              cause.status === 404
+                ? 'This deck does not exist, or nobody has shared it with you.'
+                : cause.message,
+          });
+          return;
+        }
+
+        const remembered = rememberedRole(id);
+        setAccess(
+          remembered
+            ? { status: 'ready', role: remembered, title: '', offline: true }
+            : {
+                status: 'denied',
+                reason: 'The server cannot be reached, and this deck has not been opened here before.',
+              },
+        );
+      });
+
     return () => {
       alive = false;
     };
-  }, [id, isPending, session]);
+  }, [id, signedIn]);
 
-  if (access.status === 'denied') return <NoAccess reason={access.reason} />;
-  if (access.status === 'loading' || !session) return <Loading />;
+  return access;
+}
 
-  /*
-   * The document is opened only once the room is known. Opening it earlier —
-   * with the room still resolving — would seed a *local* empty deck under this
-   * deck's key, and that seed would then merge into the real document as an
-   * extra blank slide belonging to nobody.
-   */
-  return <ServerDeckEditor id={id} role={access.role} account={session.user} />;
+const ROLE_KEY = (id: string): string => `openslides-role-${id}`;
+
+function rememberRole(id: string, role: DeckRole): void {
+  try {
+    localStorage.setItem(ROLE_KEY(id), role);
+  } catch {
+    // Private browsing. The deck still opens; it just will not open offline.
+  }
+}
+
+function rememberedRole(id: string): DeckRole | null {
+  try {
+    const stored = localStorage.getItem(ROLE_KEY(id));
+    return stored === 'owner' || stored === 'editor' || stored === 'viewer' ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function forgetRole(id: string): void {
+  try {
+    localStorage.removeItem(ROLE_KEY(id));
+  } catch {
+    // Nothing to do, and nothing that should stop the page rendering.
+  }
 }
 
 function ServerDeckEditor({
   id,
   role,
+  title,
+  offline,
   account,
+  seed,
 }: {
   id: string;
   role: DeckRole;
+  /** The library's name for this deck, used only if this client seeds it. */
+  title: string;
+  offline: boolean;
   account: { id: string; name?: string | null; email: string };
+  seed: 'empty' | 'example';
 }) {
   /**
    * A fresh ticket per connection attempt rather than one held for the session:
@@ -124,9 +161,16 @@ function ServerDeckEditor({
    */
   const token = useMemo(() => () => api.ticket(id).then((issued) => issued.token), [id]);
 
+  /*
+   * The document is opened only once the role is known. Opening it earlier —
+   * with the room still resolving — would seed a *local* empty deck under this
+   * deck's key, and that seed would then merge into the real document as an
+   * extra blank slide belonging to nobody.
+   */
   const { store, ready } = useFixtureStore({
     persistenceKey: serverDeckKey(id),
-    empty: true,
+    empty: seed === 'empty',
+    title,
     room: `deck:${id}`,
     token,
   });
@@ -136,29 +180,23 @@ function ServerDeckEditor({
   if (!ready || !store) return <Loading />;
 
   return (
-    <Shell>
+    <div className="flex h-full flex-col">
       <EditorHeader
         store={store}
-        presentUrl={`#/present?id=${id}`}
         deckId={id}
         role={role}
+        offline={offline}
         account={account}
-        room={`deck:${id}`}
-        user={user}
       />
       <div className="min-h-0 flex-1">
         <DeckEditor store={store} user={user} readOnly={role === 'viewer'} />
       </div>
-    </Shell>
+    </div>
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="flex h-full flex-col">{children}</div>;
-}
-
 function Loading() {
-  return <div className="grid h-full place-items-center text-slate-500">Loading deck…</div>;
+  return <div className="grid h-full place-items-center bg-[#0b0d12] text-slate-500">Loading deck…</div>;
 }
 
 function NoAccess({ reason }: { reason: string }) {

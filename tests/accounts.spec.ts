@@ -1,7 +1,5 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { MAIL_SPOOL } from '../playwright.config.ts';
+import { expect, test, type Page } from '@playwright/test';
+import { address, newDeck, signedInPage, signIn } from './session.ts';
 
 /**
  * Round 4's exit criterion: a deck that belongs to someone.
@@ -18,53 +16,9 @@ import { MAIL_SPOOL } from '../playwright.config.ts';
 const CANVAS = '.os-canvas .os-stage--edit';
 const EL = '.os-canvas .os-el';
 
-/** Unique per run, so a re-run never inherits an account from the last one. */
-const RUN = Date.now().toString(36);
-const address = (who: string): string => `${who}-${RUN}@example.test`;
-
-function inbox(email: string): string {
-  return join(MAIL_SPOOL, `${email.toLowerCase().replace(/[^a-z0-9]+/g, '_')}.json`);
-}
-
-/**
- * Sign in the way a person does: ask for a link, open the one that arrives.
- * The spool file is removed first so a stale message cannot be mistaken for
- * this one's.
- */
-async function signIn(page: Page, email: string): Promise<void> {
-  rmSync(inbox(email), { force: true });
-
-  await page.goto('/#/signin');
-  await page.getByLabel('Email address').fill(email);
-  await page.getByRole('button', { name: 'Send me a sign-in link' }).click();
-  await expect(page.getByText('Check your inbox.')).toBeVisible();
-
-  await expect
-    .poll(() => existsSync(inbox(email)), {
-      timeout: 10_000,
-      message: `no sign-in link arrived for ${email}`,
-    })
-    .toBe(true);
-
-  const mail = JSON.parse(readFileSync(inbox(email), 'utf8')) as { text: string };
-  const link = /https?:\/\/\S+/.exec(mail.text)?.[0];
-  if (!link) throw new Error(`no link in the message to ${email}`);
-
-  await page.goto(link);
-  await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
-}
-
-async function signedInPage(browser: Browser, who: string): Promise<Page> {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  await signIn(page, address(who));
-  return page;
-}
-
 /** A deck with one text element saying `text`, created through the interface. */
-async function createDeckSaying(page: Page, text: string): Promise<string> {
-  await page.getByRole('button', { name: 'New deck' }).click();
-  await page.waitForSelector(CANVAS);
+async function createDeckSaying(page: Page, text: string, title = 'Shared deck'): Promise<string> {
+  const deckId = await newDeck(page, { title });
 
   await page.locator('.os-toolbar').getByRole('button', { name: 'Text', exact: true }).click();
   await expect(page.locator(EL)).toHaveCount(1);
@@ -74,9 +28,7 @@ async function createDeckSaying(page: Page, text: string): Promise<string> {
   await page.keyboard.press('Escape');
   await expect(page.locator(EL).first()).toContainText(text);
 
-  const id = new URL(page.url()).hash.match(/id=([\w-]+)/)?.[1];
-  if (!id) throw new Error(`no deck id in ${page.url()}`);
-  return id;
+  return deckId;
 }
 
 async function share(page: Page, email: string, access: 'Can view' | 'Can edit'): Promise<void> {
@@ -100,7 +52,7 @@ test('a deck belongs to its owner, who decides who else may read or write it', a
   await share(owner, address('guest'), 'Can view');
 
   await guest.reload();
-  await expect(guest.getByText('Untitled deck')).toBeVisible();
+  await expect(guest.getByText('Shared deck')).toBeVisible();
 
   // --- the guest reads, live ------------------------------------------------
   await guest.goto(`/#/edit?id=${deckId}`);
@@ -152,23 +104,40 @@ test('a deck belongs to its owner, who decides who else may read or write it', a
   // Not "forbidden": a stranger is not told which deck ids exist.
   await expect(stranger.getByText(/does not exist, or nobody has shared it/)).toBeVisible();
   await stranger.goto('/#/decks');
-  await expect(stranger.getByText('Untitled deck')).toHaveCount(0);
+  await expect(stranger.getByText('Shared deck')).toHaveCount(0);
 
   for (const page of [owner, guest, stranger]) await page.context().close();
 });
 
 /**
- * The other half of the round, and the one that is easy to break by accident:
- * accounts are an addition, not a gate. The editor still opens for someone who
- * has never signed in, and still saves.
+ * Signed out, there is a front door and one way through it — and following a
+ * link to a deck lands you *at that deck* once you are in, rather than at a
+ * library you then have to search.
  */
-test('the editor still works with no account at all', async ({ page }) => {
-  await page.goto('/#/edit?fresh&empty');
-  await page.waitForSelector(CANVAS);
+test('signed out, every deck route leads to the front door and back again', async ({ browser }) => {
+  const owner = await signedInPage(browser, 'linker');
+  const deckId = await newDeck(owner, { title: 'Shared by link' });
+  await owner.request.post(`/api/decks/${deckId}/members`, {
+    data: { email: address('follower'), role: 'editor' },
+  });
 
-  await page.locator('.os-toolbar').getByRole('button', { name: 'Text', exact: true }).click();
-  await expect(page.locator(EL)).toHaveCount(1);
-  await expect(page.getByText('View only')).toHaveCount(0);
+  const context = await browser.newContext();
+  const page = await context.newPage();
+
+  // The root is a landing page, not somebody's document.
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('present exactly as you built them');
+
+  // A deck link asks for a sign-in, and remembers where it was going.
+  await page.goto(`/#/edit?id=${deckId}`);
+  await expect(page.getByLabel('Email address')).toBeVisible();
+
+  await signIn(page, address('follower'), `#/edit?id=${deckId}`);
+  await page.waitForSelector(CANVAS);
+  await expect(page.getByLabel('Deck title')).toHaveValue('Shared by link');
+
+  await owner.context().close();
+  await context.close();
 });
 
 /**
@@ -180,7 +149,7 @@ test('an invitation reaches an address with no account behind it', async ({ brow
   const owner = await signedInPage(browser, 'inviter');
   const newcomer = address('newcomer');
 
-  await createDeckSaying(owner, 'Made before you arrived');
+  await createDeckSaying(owner, 'Made before you arrived', 'Waiting for you');
   await share(owner, newcomer, 'Can edit');
 
   const context = await browser.newContext();
@@ -188,8 +157,8 @@ test('an invitation reaches an address with no account behind it', async ({ brow
   await signIn(page, newcomer);
 
   // No accepting, no code to paste: it is simply there.
-  await expect(page.getByText('Untitled deck')).toBeVisible();
-  await page.getByText('Untitled deck').click();
+  await expect(page.getByText('Waiting for you')).toBeVisible();
+  await page.getByText('Waiting for you').click();
   await page.waitForSelector(CANVAS);
   await expect(page.locator(EL).first()).toContainText('Made before you arrived');
   await expect(page.getByText('View only')).toHaveCount(0);

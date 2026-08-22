@@ -1,4 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { address, newDeck, openDeck, signedInPage } from './session.ts';
 
 /**
  * Round 3's exit criterion: two browsers, one deck.
@@ -15,29 +16,31 @@ import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 const CANVAS = '.os-canvas .os-stage--edit';
 const EL = (id?: string) => `.os-canvas .os-el${id ? `[data-el-id="${id}"]` : ''}`;
 
-/** A fresh room per test, so runs never inherit each other's document. */
-function room(): string {
-  return `e2e-${Math.random().toString(36).slice(2, 10)}`;
+/**
+ * Two signed-in browsers on one shared deck.
+ *
+ * The deck is created through the API before either client opens it, which
+ * settles the race this file used to describe: when a room could be conjured by
+ * whoever arrived first, two clients reaching an empty one at the same instant
+ * would both seed it and the room ended up with two decks. A deck now exists
+ * before anybody joins, and the second client only ever receives it.
+ */
+async function pair(browser: Browser): Promise<{ alice: Page; bob: Page; deckId: string }> {
+  const alice = await signedInPage(browser, 'alice');
+  const bob = await signedInPage(browser, 'bob');
+
+  const deckId = await newDeck(alice, { seed: 'example' });
+  const shared = await alice.request.post(`/api/decks/${deckId}/members`, {
+    data: { email: address('bob'), role: 'editor' },
+  });
+  if (!shared.ok()) throw new Error(`could not share the deck: ${shared.status()}`);
+
+  await openDeck(bob, deckId);
+  return { alice, bob, deckId };
 }
 
-/**
- * Opens the editor in a collaboration room. `fresh` keeps IndexedDB out of it:
- * the document each client sees comes from the server, which is what is being
- * tested.
- *
- * The first client to arrive in an empty room seeds the deck, so clients join in
- * sequence and each waits until it can see the deck. Two clients seeding the same
- * empty room at the same instant would both be right and the room would end up
- * with two decks — a race the server will settle in round 4, when a deck is
- * created before anyone opens it.
- */
-async function join(context: BrowserContext, name: string): Promise<Page> {
-  const page = await context.newPage();
-  await page.goto(`/#/edit?fresh&collab=${name}`);
-  await page.waitForSelector(CANVAS);
-  await expect(page.locator('.os-presence[data-status="connected"]')).toBeVisible();
-  await expect(page.locator(EL()).first()).toBeVisible({ timeout: 30_000 });
-  return page;
+async function close(...pages: Page[]): Promise<void> {
+  for (const page of pages) await page.context().close();
 }
 
 /**
@@ -64,7 +67,7 @@ async function left(page: Page, id: string): Promise<number> {
     .evaluate((node) => Number.parseFloat((node as HTMLElement).style.left));
 }
 
-/** The first element both clients agree exists — the fixture's, seeded once. */
+/** The first element both clients agree exists — the example deck's. */
 async function sharedElement(a: Page, b: Page): Promise<string> {
   const id = await a.locator(EL()).first().getAttribute('data-el-id');
   if (!id) throw new Error('no elements in the shared deck');
@@ -73,12 +76,7 @@ async function sharedElement(a: Page, b: Page): Promise<string> {
 }
 
 test('an edit in one browser appears in the other', async ({ browser }) => {
-  const name = room();
-  const alice = await browser.newContext();
-  const bob = await browser.newContext();
-
-  const a = await join(alice, name);
-  const b = await join(bob, name);
+  const { alice: a, bob: b } = await pair(browser);
   const id = await sharedElement(a, b);
 
   await select(a, id);
@@ -86,17 +84,11 @@ test('an edit in one browser appears in the other', async ({ browser }) => {
 
   await expect.poll(() => left(b, id)).toBe(412);
 
-  await alice.close();
-  await bob.close();
+  await close(a, b);
 });
 
 test('each browser sees the other as a peer and shows its selection', async ({ browser }) => {
-  const name = room();
-  const alice = await browser.newContext();
-  const bob = await browser.newContext();
-
-  const a = await join(alice, name);
-  const b = await join(bob, name);
+  const { alice: a, bob: b } = await pair(browser);
   const id = await sharedElement(a, b);
 
   // One avatar each: the row shows peers, never yourself.
@@ -110,17 +102,11 @@ test('each browser sees the other as a peer and shows its selection', async ({ b
   await expect(b.locator('.os-remote-selection')).toHaveCount(1);
   await expect(b.locator(INSPECTOR_TITLE)).toHaveText('Slide');
 
-  await alice.close();
-  await bob.close();
+  await close(a, b);
 });
 
 test('an offline edit and a concurrent one both survive the reconnect', async ({ browser }) => {
-  const name = room();
-  const alice = await browser.newContext();
-  const bob = await browser.newContext();
-
-  const a = await join(alice, name);
-  const b = await join(bob, name);
+  const { alice: a, bob: b } = await pair(browser);
 
   // Two elements, so each client edits its own and neither result can be
   // explained by one write happening to win.
@@ -128,10 +114,10 @@ test('an offline edit and a concurrent one both survive the reconnect', async ({
     nodes.slice(0, 2).map((node) => (node as HTMLElement).dataset.elId ?? ''),
   );
   const [first, second] = ids;
-  if (!first || !second) throw new Error('the fixture needs two elements for this test');
+  if (!first || !second) throw new Error('the example deck needs two elements for this test');
   await expect(b.locator(EL(second))).toBeVisible();
 
-  await alice.setOffline(true);
+  await a.context().setOffline(true);
 
   // Note what is *not* asserted here: that Alice's connection indicator has gone
   // amber. A silently cut socket produces no event, so the provider only notices
@@ -149,7 +135,7 @@ test('an offline edit and a concurrent one both survive the reconnect', async ({
   // and asserting it keeps the test honest about what the reconnect proves.
   expect(await left(a, second)).not.toBe(222);
 
-  await alice.setOffline(false);
+  await a.context().setOffline(false);
 
   // Neither edit was lost, and both clients agree.
   await expect.poll(() => left(a, first), { timeout: 30_000 }).toBe(111);
@@ -157,21 +143,15 @@ test('an offline edit and a concurrent one both survive the reconnect', async ({
   await expect.poll(() => left(b, first), { timeout: 30_000 }).toBe(111);
   await expect.poll(() => left(b, second), { timeout: 30_000 }).toBe(222);
 
-  await alice.close();
-  await bob.close();
+  await close(a, b);
 });
 
 test('two people typing in one text box keep both their words', async ({ browser }) => {
-  const name = room();
-  const alice = await browser.newContext();
-  const bob = await browser.newContext();
+  const { alice: a, bob: b } = await pair(browser);
 
-  const a = await join(alice, name);
-  const b = await join(bob, name);
-
-  // The fixture's first text element, which both clients can see.
+  // The example deck's first text element, which both clients can see.
   const id = await a.locator(`${EL()}:has(.os-text)`).first().getAttribute('data-el-id');
-  if (!id) throw new Error('the fixture needs a text element for this test');
+  if (!id) throw new Error('the example deck needs a text element for this test');
   await expect(b.locator(EL(id))).toBeVisible();
 
   // Each puts their own paragraph in, at opposite ends of the document. Under
@@ -197,6 +177,5 @@ test('two people typing in one text box keep both their words', async ({ browser
     await expect.poll(() => page.locator(EL(id)).innerText()).toContain('BOB');
   }
 
-  await alice.close();
-  await bob.close();
+  await close(a, b);
 });
