@@ -15,6 +15,21 @@ export interface EditorContextValue {
   ui: UIStore;
   /** The document may be read but not changed. See `DeckEditor`'s `readOnly`. */
   readOnly: boolean;
+  /** What the application around the editor can be asked to do. */
+  host: EditorHost;
+}
+
+/**
+ * The few things the editor cannot do for itself.
+ *
+ * Presenting is navigation, and the editor has no routes — it is a component
+ * that could be embedded in anything. So it asks, and a host that does not
+ * answer simply has no Present command: `enabled` says so, and the shortcut
+ * sheet stops advertising a key that would do nothing.
+ */
+export interface EditorHost {
+  /** Open this deck in a presentation, starting at the given slide. */
+  present?(slideId: string): void;
 }
 
 const EditorContext = createContext<EditorContextValue | null>(null);
@@ -53,14 +68,14 @@ export function useCurrentSlide(): Slide | undefined {
  * Menus, the toolbar and the keyboard handler all take this and nothing else.
  */
 export function useCommandContext(): CommandContext {
-  const { store, ui, readOnly } = useEditor();
+  const { store, ui, readOnly, host } = useEditor();
   const deck = useDeck();
   const slide = useCurrentSlide();
   const selection = useUI((s) => s.selection);
 
   return useMemo(
-    () => ({ deck, slide, selection, store, ui, readOnly }),
-    [deck, slide, selection, store, ui, readOnly],
+    () => ({ deck, slide, selection, store, ui, readOnly, host }),
+    [deck, slide, selection, store, ui, readOnly, host],
   );
 }
 

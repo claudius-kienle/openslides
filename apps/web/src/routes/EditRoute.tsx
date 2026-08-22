@@ -1,12 +1,12 @@
 import { DeckEditor } from '@openslides/editor';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, type DeckRole } from '../api.ts';
 import { serverDeckKey } from '../deck-store.ts';
 import { useHashParams } from '../hash.ts';
 import { accountIdentity } from '../identity.ts';
 import { useRequiredSession } from '../session.ts';
 import { useFixtureStore } from '../use-store.ts';
-import { EditorHeader } from './EditorHeader.tsx';
+import { EditorHeader, presentHref } from './EditorHeader.tsx';
 
 /**
  * The editor, on a deck that belongs to an account.
@@ -177,6 +177,26 @@ function ServerDeckEditor({
 
   const user = useMemo(() => accountIdentity(account), [account]);
 
+  /**
+   * Which slide is open, so that both ways of presenting — the header's button
+   * and F5 — start on it. The editor announces it; nothing here reaches into
+   * the editor's interface state to find out.
+   */
+  const [currentSlideId, setCurrentSlideId] = useState<string | null>(null);
+
+  const present = useCallback(
+    (slideId: string) => {
+      const index = Math.max(
+        0,
+        (store?.getSnapshot().slides ?? []).findIndex((slide) => slide.id === slideId),
+      );
+      // A tab of its own, as the button does: presenting should not close the
+      // document somebody is still editing.
+      window.open(presentHref(id, index), '_blank', 'noreferrer');
+    },
+    [id, store],
+  );
+
   if (!ready || !store) return <Loading />;
 
   return (
@@ -185,11 +205,18 @@ function ServerDeckEditor({
         store={store}
         deckId={id}
         role={role}
+        currentSlideId={currentSlideId}
         offline={offline}
         account={account}
       />
       <div className="min-h-0 flex-1">
-        <DeckEditor store={store} user={user} readOnly={role === 'viewer'} />
+        <DeckEditor
+          store={store}
+          user={user}
+          readOnly={role === 'viewer'}
+          onPresent={present}
+          onCurrentSlideChange={setCurrentSlideId}
+        />
       </div>
     </div>
   );

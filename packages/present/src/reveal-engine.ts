@@ -34,7 +34,8 @@ export const revealEngine: PresentationEngine = {
     root.className = 'reveal';
     const slides = document.createElement('div');
     slides.className = 'slides';
-    slides.innerHTML = renderDeckHTML(deck, { mode: 'present' });
+    let rendered = renderDeckHTML(deck, { mode: 'present' });
+    slides.innerHTML = rendered;
     root.appendChild(slides);
     container.replaceChildren(root);
 
@@ -89,8 +90,21 @@ export const revealEngine: PresentationEngine = {
 
       sync(next) {
         if (destroyed) return;
+
+        /*
+         * Re-rendering means replacing every slide in the document and putting
+         * reveal back where it was, which is visible: the deck blinks. Most
+         * changes that reach a presentation change nothing it draws — a
+         * collaborator's selection, a slide nobody is on, an edit that
+         * round-trips to the same markup — so the cheap string compare is what
+         * keeps the projector still.
+         */
+        const html = renderDeckHTML(next, { mode: 'present' });
+        if (html === rendered) return;
+        rendered = html;
+
         const position = state();
-        slides.innerHTML = renderDeckHTML(next, { mode: 'present' });
+        slides.innerHTML = html;
         reveal.sync();
         reveal.slide(position.slideIndex, 0, position.fragmentIndex);
       },

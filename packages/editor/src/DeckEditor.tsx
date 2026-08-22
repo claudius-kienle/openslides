@@ -44,6 +44,19 @@ export interface DeckEditorProps {
    * an interface that appears to work and quietly loses what they type.
    */
   readOnly?: boolean;
+  /**
+   * Open this deck in a presentation, starting at the slide named. Supplied by
+   * the host because presenting is navigation, which the editor does not do;
+   * omitted, there is simply no Present command — see `EditorHost`.
+   */
+  onPresent?(slideId: string): void;
+  /**
+   * Which slide is open. The host needs it to present the slide somebody is
+   * looking at rather than the first one — the current slide is interface
+   * state, so it lives in the editor's own store and is announced rather than
+   * read from outside.
+   */
+  onCurrentSlideChange?(slideId: string): void;
   elementViews?: ElementViewRegistry;
   /** Chrome rendered above the canvas. Defaults to the built-in toolbar. */
   toolbar?: ReactNode;
@@ -59,6 +72,8 @@ export function DeckEditor({
   initialSlideId,
   user = null,
   readOnly = false,
+  onPresent,
+  onCurrentSlideChange,
   elementViews,
   toolbar,
   slidePanel,
@@ -67,7 +82,8 @@ export function DeckEditor({
   className,
 }: DeckEditorProps) {
   const ui = useMemo(() => createUIStore({ currentSlideId: initialSlideId ?? null }), [initialSlideId]);
-  const context = useMemo(() => ({ store, ui, readOnly }), [store, ui, readOnly]);
+  const host = useMemo(() => ({ present: onPresent }), [onPresent]);
+  const context = useMemo(() => ({ store, ui, readOnly, host }), [store, ui, readOnly, host]);
 
   // The canvas draws the deck, so it needs the deck's stylesheet — the same one
   // the presentation engine mounts. Without it elements have no positioning at
@@ -84,6 +100,7 @@ export function DeckEditor({
         <Tooltip.Provider delayDuration={350} skipDelayDuration={200}>
           <div className={`os-editor${className ? ` ${className}` : ''}`}>
             <SlideBootstrap />
+            <CurrentSlideReporter onChange={onCurrentSlideChange} />
             <EditorHotkeys />
             <PresencePublisher user={user} />
             {toolbar === undefined ? (
@@ -148,6 +165,17 @@ function SlideBootstrap() {
     const exists = deck.slides.some((slide) => slide.id === currentSlideId);
     if (!exists && deck.slides[0]) ui.getState().setCurrentSlide(deck.slides[0].id);
   }, [deck.slides, currentSlideId, ui]);
+
+  return null;
+}
+
+/** Tells the host which slide is open, when that changes and once at the start. */
+function CurrentSlideReporter({ onChange }: { onChange?: (slideId: string) => void }) {
+  const currentSlideId = useUI((s) => s.currentSlideId);
+
+  useEffect(() => {
+    if (currentSlideId) onChange?.(currentSlideId);
+  }, [currentSlideId, onChange]);
 
   return null;
 }

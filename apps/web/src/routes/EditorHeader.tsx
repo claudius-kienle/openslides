@@ -18,19 +18,43 @@ import { ShareDialog } from './ShareDialog.tsx';
  * this account may only watch, that is said here too — a badge, not a silently
  * different interface.
  */
+/**
+ * Where presenting a deck starts.
+ *
+ * The slide index rather than none at all: a person who presses Present on
+ * slide twelve is talking about slide twelve, and a presentation that opens on
+ * the title slide makes them navigate back in front of an audience.
+ */
+export function presentHref(deckId: string, slideIndex: number): string {
+  return `#/present?id=${deckId}${slideIndex > 0 ? `&slide=${slideIndex}` : ''}`;
+}
+
 export interface EditorHeaderProps {
   store: DeckStore;
   deckId: string;
   role: DeckRole;
+  /** The slide the editor has open, so Present starts there. */
+  currentSlideId?: string | null;
   /** The server could not be reached; this is the local copy of the deck. */
   offline?: boolean;
   account: { email: string; name?: string | null };
 }
 
-export function EditorHeader({ store, deckId, role, offline = false, account }: EditorHeaderProps) {
+export function EditorHeader({
+  store,
+  deckId,
+  role,
+  currentSlideId,
+  offline = false,
+  account,
+}: EditorHeaderProps) {
   const deck = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const [sharing, setSharing] = useState(false);
   const readOnly = role === 'viewer';
+  const slideIndex = Math.max(
+    0,
+    deck.slides.findIndex((slide) => slide.id === currentSlideId),
+  );
 
   return (
     <header className="flex flex-none items-center gap-3 border-b border-[#1e2430] bg-[#0f1117] px-3 py-1.5">
@@ -75,10 +99,10 @@ export function EditorHeader({ store, deckId, role, offline = false, account }: 
       </button>
 
       <a
-        href={`#/present?id=${deckId}`}
+        href={presentHref(deckId, slideIndex)}
         target="_blank"
         rel="noreferrer"
-        title="Open this deck in reveal.js"
+        title="Present from this slide (F5)"
         className="flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1 text-sm font-medium text-blue-50 hover:bg-blue-600"
       >
         <MonitorPlay size={14} /> Present

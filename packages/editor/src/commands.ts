@@ -29,6 +29,7 @@ import {
   type ElementType,
   type Slide,
 } from '@openslides/schema';
+import type { EditorHost } from './context.tsx';
 import type { UIStore } from './ui-state.ts';
 
 /**
@@ -53,6 +54,8 @@ export interface CommandContext {
    * commands below.
    */
   readOnly?: boolean;
+  /** What the surrounding application offers. See `EditorHost`. */
+  host?: EditorHost;
 }
 
 export interface Command {
@@ -375,6 +378,19 @@ export const commands = {
     group: 'slide',
     enabled: (context) => slideIndex(context) > 0,
     run: (context) => goToSlide(context, slideIndex(context) - 1),
+  },
+
+  present: {
+    label: 'Present',
+    // F5 is what a decade of slide software has trained; ⌘⇧↵ is what fingers
+    // that never leave the keyboard reach for.
+    shortcut: 'f5, mod+shift+enter',
+    // `view`, so a reader can present a deck somebody shared with them.
+    group: 'view',
+    enabled: (context) => Boolean(context.host?.present) && context.slide !== undefined,
+    run: (context) => {
+      if (context.slide) context.host?.present?.(context.slide.id);
+    },
   },
 
   shortcuts: {

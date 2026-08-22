@@ -65,6 +65,11 @@ export function StageView({
         <div
           className={plan.stage.className}
           style={plan.stage.style as CSSProperties}
+          /* The renderer stamps this on the `<section>` it emits for reveal;
+             the canvas draws the stage without that wrapper, so it carries the
+             identity instead. It is what lets anything outside — a test, a
+             person with the inspector open — say which slide is on screen. */
+          data-slide-id={slide.id}
           onPointerDown={onStagePointerDown}
         >
           {plan.elements.map((elementPlan, index) => {
