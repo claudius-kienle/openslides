@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { fromNodeHeaders, toNodeHandler } from 'better-auth/node';
 import type { Auth } from '../auth/config.ts';
+import { shareMail, type Mailer } from '../mail.ts';
 import { signTicket, TICKET_TTL_MS, type DeckRole } from '../auth/ticket.ts';
 import {
   canWrite,
@@ -38,11 +39,14 @@ import {
 export interface HttpOptions {
   db: DatabaseSync;
   auth: Auth;
+  mailer: Mailer;
+  /** Where the application is served, for links inside messages. */
+  baseURL: string;
   /** Signs socket tickets. Undefined disables the account API entirely. */
   secret: string | undefined;
 }
 
-export function createHttpHandler({ db, auth, secret }: HttpOptions) {
+export function createHttpHandler({ db, auth, mailer, baseURL, secret }: HttpOptions) {
   const authHandler = toNodeHandler(auth);
 
   return async function handleRequest(
@@ -161,8 +165,31 @@ export function createHttpHandler({ db, auth, secret }: HttpOptions) {
         }
 
         const result = shareDeck(db, { deckId, email, role: invitedRole, invitedBy: user.id });
+
+        // Sharing that nobody is told about is not sharing: without this, an
+        // invitation sits in a table until the person happens to visit, and a
+        // colleague who does have an account has no idea a deck arrived.
+        const message = shareMail({
+          deckTitle: deck.title,
+          sharedBy: user.name || user.email,
+          sharedByEmail: user.email,
+          role: invitedRole,
+          url: `${baseURL}/#/edit?id=${deckId}`,
+          hasAccount: result.kind === 'member',
+        });
+        const notified = await mailer
+          .send({ to: email, ...message })
+          .then(() => true)
+          .catch((cause: unknown) => {
+            // The access is already granted; a message that did not go out is
+            // worth logging and not worth failing the request over.
+            console.error(`[mail] could not tell ${email} about ${deckId}:`, cause);
+            return false;
+          });
+
         send(response, 200, {
           result: result.kind,
+          notified,
           members: membersOf(db, deckId),
           invites: invitesOf(db, deckId),
         });

@@ -211,6 +211,13 @@ address, they get one mail, and the deck is waiting for them when they follow
 it. `deck_invites` holds the invitation until an account exists for that
 address; `claimInvites` turns it into a membership on the way in.
 
+Sharing sends a message either way — the person with an account is told a deck
+arrived, and the person without one is told, in a sentence, what following the
+link will ask of them. What it does *not* contain is a sign-in token: an
+invitation may be read days after it is sent, and a link that signs in whoever
+opens it is a heavier thing to put in somebody's mailbox than a link to a page
+that asks who they are.
+
 Better Auth owns the session, the token lifetime and the rate limit, over the
 same `node:sqlite` handle the documents use — one database, one file, no second
 driver. Swapping it out is one directory.

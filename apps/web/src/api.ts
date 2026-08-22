@@ -86,7 +86,7 @@ export const api = {
   ticket: (id: string) => request<Ticket>(`/decks/${id}/ticket`, { method: 'POST' }),
 
   share: (id: string, email: string, role: 'editor' | 'viewer') =>
-    request<{ result: 'member' | 'invited'; members: Member[]; invites: Invite[] }>(
+    request<{ result: 'member' | 'invited'; notified: boolean; members: Member[]; invites: Invite[] }>(
       `/decks/${id}/members`,
       { method: 'POST', body: JSON.stringify({ email, role }) },
     ),

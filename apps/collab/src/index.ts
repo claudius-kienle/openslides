@@ -87,7 +87,7 @@ if (auth) {
 warnIfOpen({ secret, roomToken });
 if (!auth) console.warn('[collab] the deck API is disabled: no AUTH_SECRET.');
 
-const handleRequest = auth ? createHttpHandler({ db, auth, secret }) : undefined;
+const handleRequest = auth ? createHttpHandler({ db, auth, mailer, baseURL, secret }) : undefined;
 
 const server = new Server({
   port,

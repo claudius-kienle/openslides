@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { address, newDeck, signedInPage, signIn } from './session.ts';
+import { address, lastMailTo, newDeck, signedInPage, signIn } from './session.ts';
 
 /**
  * Round 4's exit criterion: a deck that belongs to someone.
@@ -36,7 +36,9 @@ async function share(page: Page, email: string, access: 'Can view' | 'Can edit')
   await page.getByPlaceholder('colleague@example.com').fill(email);
   await page.locator('form').getByLabel('Access level').selectOption(access);
   await page.getByRole('button', { name: 'Share', exact: true }).last().click();
-  await expect(page.getByText(/has access|will get the deck/)).toBeVisible();
+  await expect(page.getByText(/has access|waiting for them/)).toBeVisible();
+  // Both paths say a message went out, because both send one.
+  await expect(page.getByText('We emailed them a link.')).toBeVisible();
   await page.keyboard.press('Escape');
 }
 
@@ -50,6 +52,13 @@ test('a deck belongs to its owner, who decides who else may read or write it', a
 
   // --- an invitation to somebody who already has an account -----------------
   await share(owner, address('guest'), 'Can view');
+
+  // Sharing tells the person it was shared with. Without this the invitation
+  // sits in a table until they happen to visit.
+  await expect
+    .poll(() => lastMailTo(address('guest'))?.subject ?? '', { timeout: 10_000 })
+    .toContain('shared "Shared deck" with you');
+  expect(lastMailTo(address('guest'))?.text).toContain(`#/edit?id=${deckId}`);
 
   await guest.reload();
   await expect(guest.getByText('Shared deck')).toBeVisible();
@@ -151,6 +160,12 @@ test('an invitation reaches an address with no account behind it', async ({ brow
 
   await createDeckSaying(owner, 'Made before you arrived', 'Waiting for you');
   await share(owner, newcomer, 'Can edit');
+
+  // Somebody with no account here gets a real message too, and it tells them
+  // what following the link will ask of them.
+  await expect
+    .poll(() => lastMailTo(newcomer)?.text ?? '', { timeout: 10_000 })
+    .toContain('do not have an account');
 
   const context = await browser.newContext();
   const page = await context.newPage();

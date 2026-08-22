@@ -100,6 +100,46 @@ function developmentMailer({ spoolDirectory }: MailerOptions): Mailer {
   };
 }
 
+export interface ShareMailInput {
+  deckTitle: string;
+  /** Display name of the person doing the sharing, and their address. */
+  sharedBy: string;
+  sharedByEmail: string;
+  role: 'editor' | 'viewer';
+  /** Absolute link to the deck. */
+  url: string;
+  /** Whether the recipient already has an account here. */
+  hasAccount: boolean;
+}
+
+/**
+ * The message somebody gets when a deck is shared with them.
+ *
+ * Composed as a pure function so what it says can be tested without a mail
+ * server, and so the two cases stay one message with one difference: a person
+ * without an account is told, in one sentence, what will happen when they
+ * follow the link. They are not sent a sign-in token — an invitation may be
+ * read days later, and a link that signs in whoever opens it is a heavier thing
+ * to put in somebody's mailbox than a link to a page that asks who they are.
+ */
+export function shareMail(input: ShareMailInput): { subject: string; text: string } {
+  const access = input.role === 'editor' ? 'edit' : 'view';
+
+  return {
+    subject: `${input.sharedBy} shared "${input.deckTitle}" with you`,
+    text: [
+      `${input.sharedBy} (${input.sharedByEmail}) shared a deck with you on openslides.`,
+      '',
+      `    ${input.deckTitle} — you can ${access} it`,
+      `    ${input.url}`,
+      '',
+      input.hasAccount
+        ? 'It is in your decks the next time you sign in.'
+        : 'You do not have an account yet. Open the link, enter this address, and the deck will be waiting for you.',
+    ].join('\n'),
+  };
+}
+
 /** An address is not a filename; anything outside this set becomes an underscore. */
 export function spoolName(email: string): string {
   return email.toLowerCase().replace(/[^a-z0-9]+/g, '_');

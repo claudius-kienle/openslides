@@ -59,6 +59,13 @@ export async function signIn(page: Page, email: string, next?: string): Promise<
   await expect(page.getByRole('heading', { name: 'Your decks' })).toBeVisible();
 }
 
+/** The last message sent to an address, out of the development mailer's spool. */
+export function lastMailTo(email: string): { subject: string; text: string } | null {
+  const path = inbox(email);
+  if (!existsSync(path)) return null;
+  return JSON.parse(readFileSync(path, 'utf8')) as { subject: string; text: string };
+}
+
 export async function signedInPage(browser: Browser, who: string): Promise<Page> {
   const page = await browser.newContext().then((context) => context.newPage());
   await signIn(page, address(who));

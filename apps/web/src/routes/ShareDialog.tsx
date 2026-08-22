@@ -43,9 +43,12 @@ export function ShareDialog({ deckId, open, onOpenChange }: ShareDialogProps) {
         current ? { ...current, members: result.members, invites: result.invites } : current,
       );
       setNote(
-        result.result === 'invited'
-          ? `${email} has no account yet — they will get the deck when they sign in.`
-          : `${email} now has access.`,
+        [
+          result.result === 'invited'
+            ? `${email} has no account yet — the deck is waiting for them when they sign in.`
+            : `${email} now has access.`,
+          result.notified ? 'We emailed them a link.' : 'We could not email them, so send them the link yourself.',
+        ].join(' '),
       );
       setEmail('');
     } catch (cause) {
