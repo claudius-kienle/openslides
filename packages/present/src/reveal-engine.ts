@@ -1,0 +1,117 @@
+/// <reference path="./reveal.d.ts" />
+import type {
+  PresentationEngine,
+  PresentationEvent,
+  PresentationHandle,
+  PresentationState,
+} from '@openslides/core';
+import { mountDeckStyles, mountEngineStyles, renderDeckHTML } from '@openslides/render';
+import Reveal, { type RevealOptions } from 'reveal.js';
+import 'reveal.js/dist/reveal.css';
+import { REVEAL_OVERRIDES_CSS } from './reveal-overrides.ts';
+
+/**
+ * reveal.js behind the `PresentationEngine` port.
+ *
+ * The editor never imports this module's dependency: it receives a
+ * `PresentationEngine` and calls `mount`. That is what keeps reveal's DOM
+ * lifecycle, keyboard bindings and transform stack out of the editor entirely —
+ * the two renderers share coordinates, not code paths.
+ */
+
+function ensureStyles(): void {
+  mountDeckStyles();
+  // Injected ahead of the deck stylesheet, so the deck's own typography beats
+  // anything reveal's stylesheet asserts.
+  mountEngineStyles('openslides-reveal-overrides', REVEAL_OVERRIDES_CSS);
+}
+
+export const revealEngine: PresentationEngine = {
+  async mount(container, deck, options = {}): Promise<PresentationHandle> {
+    ensureStyles();
+
+    const root = document.createElement('div');
+    root.className = 'reveal';
+    const slides = document.createElement('div');
+    slides.className = 'slides';
+    slides.innerHTML = renderDeckHTML(deck, { mode: 'present' });
+    root.appendChild(slides);
+    container.replaceChildren(root);
+
+    const reveal = new Reveal(root, {
+      // The logical coordinate system, identical to the editor canvas. Reveal
+      // then applies exactly one scale transform, as the editor does.
+      width: deck.meta.width,
+      height: deck.meta.height,
+      margin: 0,
+      // Without this reveal vertically centres each section and absolute
+      // positioning silently shifts. It is the single most important line here.
+      center: false,
+      embedded: options.embedded ?? false,
+      controls: options.controls ?? true,
+      progress: options.progress ?? false,
+      slideNumber: options.slideNumber ?? false,
+      keyboard: options.keyboard ?? true,
+      hash: false,
+      transition: options.transitionsDisabled ? 'none' : deck.meta.transition,
+      backgroundTransition: options.transitionsDisabled ? 'none' : 'fade',
+    } satisfies RevealOptions);
+
+    await reveal.initialize();
+    if (options.slideIndex !== undefined) {
+      reveal.slide(options.slideIndex, 0, options.fragmentIndex);
+    }
+
+    const listeners = new Map<PresentationEvent, Set<(state: PresentationState) => void>>();
+
+    function state(): PresentationState {
+      const indices = reveal.getIndices();
+      return { slideIndex: indices.h ?? 0, fragmentIndex: indices.f ?? -1 };
+    }
+
+    function emit(event: PresentationEvent): void {
+      for (const listener of listeners.get(event) ?? []) listener(state());
+    }
+
+    const onSlideChanged = (): void => emit('slidechange');
+    const onFragment = (): void => emit('slidechange');
+    reveal.on('slidechanged', onSlideChanged);
+    reveal.on('fragmentshown', onFragment);
+    reveal.on('fragmenthidden', onFragment);
+
+    let destroyed = false;
+
+    return {
+      goTo: (slideIndex, fragmentIndex) => reveal.slide(slideIndex, 0, fragmentIndex),
+      next: () => reveal.next(),
+      prev: () => reveal.prev(),
+      getState: state,
+
+      sync(next) {
+        if (destroyed) return;
+        const position = state();
+        slides.innerHTML = renderDeckHTML(next, { mode: 'present' });
+        reveal.sync();
+        reveal.slide(position.slideIndex, 0, position.fragmentIndex);
+      },
+
+      on(event, listener) {
+        const set = listeners.get(event) ?? new Set();
+        set.add(listener);
+        listeners.set(event, set);
+        return () => set.delete(listener);
+      },
+
+      destroy() {
+        if (destroyed) return;
+        destroyed = true;
+        reveal.off('slidechanged', onSlideChanged);
+        reveal.off('fragmentshown', onFragment);
+        reveal.off('fragmenthidden', onFragment);
+        reveal.destroy();
+        container.replaceChildren();
+      },
+    };
+  },
+};
+

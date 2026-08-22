@@ -1,0 +1,257 @@
+import { z } from 'zod';
+import { LOGICAL_HEIGHT, LOGICAL_WIDTH, SCHEMA_VERSION } from './constants.ts';
+
+/**
+ * The canonical deck document, as plain JSON.
+ *
+ * This is the *view* of the document that every consumer works with — the
+ * editor, the renderer, the export worker. The CRDT (currently Yjs) stores an
+ * isomorphic structure and materialises it into these types; nothing outside
+ * `@openslides/store-yjs` may know that Yjs exists.
+ *
+ * All geometry is in logical pixels (see `LOGICAL_WIDTH` / `LOGICAL_HEIGHT`).
+ * Never store percentages or viewport units.
+ */
+
+// ---------------------------------------------------------------------------
+// primitives
+// ---------------------------------------------------------------------------
+
+export const TRANSITIONS = ['none', 'fade', 'slide', 'convex', 'concave', 'zoom'] as const;
+export const TransitionSchema = z.enum(TRANSITIONS);
+export type Transition = z.infer<typeof TransitionSchema>;
+
+/** reveal.js fragment effect classes. */
+export const FRAGMENT_EFFECTS = [
+  'fade-in',
+  'fade-out',
+  'fade-up',
+  'fade-down',
+  'fade-left',
+  'fade-right',
+  'fade-in-then-out',
+  'fade-in-then-semi-out',
+  'grow',
+  'shrink',
+  'strike',
+  'highlight-red',
+  'highlight-green',
+  'highlight-blue',
+] as const;
+export const FragmentEffectSchema = z.enum(FRAGMENT_EFFECTS);
+export type FragmentEffect = z.infer<typeof FragmentEffectSchema>;
+
+export const FragmentSchema = z.object({
+  /** reveal's `data-fragment-index`; ties elements into one reveal step. */
+  index: z.number().int().min(0),
+  effect: FragmentEffectSchema,
+});
+export type Fragment = z.infer<typeof FragmentSchema>;
+
+export const AlignSchema = z.enum(['left', 'center', 'right', 'justify']);
+export const VAlignSchema = z.enum(['top', 'middle', 'bottom']);
+
+/**
+ * Presentational properties. Intentionally a flat bag of optional values: it is
+ * the unit of collaborative merging (two users editing `fill` and `fontSize`
+ * must not conflict) and the input to `elementInnerStyle` in `@openslides/render`.
+ */
+export const StyleSchema = z.object({
+  fill: z.string().optional(),
+  stroke: z.string().optional(),
+  strokeWidth: z.number().optional(),
+  radius: z.number().optional(),
+  shadow: z.string().optional(),
+  padding: z.number().optional(),
+
+  color: z.string().optional(),
+  fontFamily: z.string().optional(),
+  fontSize: z.number().optional(),
+  fontWeight: z.union([z.number(), z.string()]).optional(),
+  fontStyle: z.enum(['normal', 'italic']).optional(),
+  lineHeight: z.number().optional(),
+  letterSpacing: z.number().optional(),
+  align: AlignSchema.optional(),
+  valign: VAlignSchema.optional(),
+});
+export type Style = z.infer<typeof StyleSchema>;
+
+// ---------------------------------------------------------------------------
+// elements
+// ---------------------------------------------------------------------------
+
+export const ELEMENT_TYPES = ['text', 'image', 'shape', 'code', 'iframe', 'video'] as const;
+export const ElementTypeSchema = z.enum(ELEMENT_TYPES);
+export type ElementType = z.infer<typeof ElementTypeSchema>;
+
+const elementBase = {
+  id: z.string(),
+  /** top-left corner, logical px */
+  x: z.number(),
+  y: z.number(),
+  w: z.number(),
+  h: z.number(),
+  /** degrees, clockwise, about the element's centre */
+  rotation: z.number(),
+  opacity: z.number().min(0).max(1),
+  locked: z.boolean(),
+  fragment: FragmentSchema.optional(),
+  /** matched across slides to drive reveal's `data-auto-animate` */
+  autoAnimateId: z.string().optional(),
+  style: StyleSchema,
+};
+
+export const SHAPE_KINDS = ['rect', 'ellipse', 'triangle', 'line', 'arrow'] as const;
+export const ShapeKindSchema = z.enum(SHAPE_KINDS);
+export type ShapeKind = z.infer<typeof ShapeKindSchema>;
+
+export const TextElementSchema = z.object({
+  ...elementBase,
+  type: z.literal('text'),
+  /**
+   * Rich text as HTML. In the Yjs document this is backed by a `Y.XmlFragment`
+   * so it merges per character; the plain-JSON view is always serialised HTML.
+   * Mutate it through `DeckStore.textHandle()`, never through an op.
+   */
+  html: z.string(),
+});
+export type TextElement = z.infer<typeof TextElementSchema>;
+
+export const ImageElementSchema = z.object({
+  ...elementBase,
+  type: z.literal('image'),
+  src: z.string(),
+  alt: z.string().optional(),
+  fit: z.enum(['cover', 'contain', 'fill']),
+});
+export type ImageElement = z.infer<typeof ImageElementSchema>;
+
+export const ShapeElementSchema = z.object({
+  ...elementBase,
+  type: z.literal('shape'),
+  shape: ShapeKindSchema,
+});
+export type ShapeElement = z.infer<typeof ShapeElementSchema>;
+
+export const CodeElementSchema = z.object({
+  ...elementBase,
+  type: z.literal('code'),
+  code: z.string(),
+  language: z.string(),
+  lineNumbers: z.boolean().optional(),
+});
+export type CodeElement = z.infer<typeof CodeElementSchema>;
+
+export const IframeElementSchema = z.object({
+  ...elementBase,
+  type: z.literal('iframe'),
+  src: z.string(),
+  allow: z.string().optional(),
+});
+export type IframeElement = z.infer<typeof IframeElementSchema>;
+
+export const VideoElementSchema = z.object({
+  ...elementBase,
+  type: z.literal('video'),
+  src: z.string(),
+  poster: z.string().optional(),
+  autoplay: z.boolean().optional(),
+  loop: z.boolean().optional(),
+  muted: z.boolean().optional(),
+  controls: z.boolean().optional(),
+});
+export type VideoElement = z.infer<typeof VideoElementSchema>;
+
+export const ElementSchema = z.discriminatedUnion('type', [
+  TextElementSchema,
+  ImageElementSchema,
+  ShapeElementSchema,
+  CodeElementSchema,
+  IframeElementSchema,
+  VideoElementSchema,
+]);
+export type Element = z.infer<typeof ElementSchema>;
+
+/** The element of a given type — `ElementOfType<'image'> === ImageElement`. */
+export type ElementOfType<T extends ElementType> = Extract<Element, { type: T }>;
+
+// ---------------------------------------------------------------------------
+// slides
+// ---------------------------------------------------------------------------
+
+export const BackgroundSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('color'), color: z.string() }),
+  z.object({ type: z.literal('gradient'), gradient: z.string() }),
+  z.object({
+    type: z.literal('image'),
+    src: z.string(),
+    size: z.enum(['cover', 'contain']).optional(),
+    position: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal('video'),
+    src: z.string(),
+    loop: z.boolean().optional(),
+    muted: z.boolean().optional(),
+  }),
+]);
+export type Background = z.infer<typeof BackgroundSchema>;
+
+export interface Slide {
+  id: string;
+  /** array order is z-order: later elements paint on top */
+  elements: Element[];
+  notes: string;
+  background?: Background;
+  /** overrides the deck default */
+  transition?: Transition;
+  autoAnimate?: boolean;
+  /**
+   * Vertical stack beneath this slide (reveal's 2D grid). Present in the schema
+   * from day one so the index arithmetic never has to be retrofitted, but only
+   * ever empty until the flat case is solid.
+   */
+  children: Slide[];
+}
+
+export const SlideSchema: z.ZodType<Slide> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    elements: z.array(ElementSchema),
+    notes: z.string(),
+    background: BackgroundSchema.optional(),
+    transition: TransitionSchema.optional(),
+    autoAnimate: z.boolean().optional(),
+    children: z.array(SlideSchema),
+  }),
+);
+
+// ---------------------------------------------------------------------------
+// deck
+// ---------------------------------------------------------------------------
+
+export const DeckMetaSchema = z.object({
+  version: z.literal(SCHEMA_VERSION),
+  title: z.string(),
+  theme: z.string(),
+  transition: TransitionSchema,
+  /** logical canvas size; reveal is configured with exactly these numbers */
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+});
+export type DeckMeta = z.infer<typeof DeckMetaSchema>;
+
+export const DeckSchema = z.object({
+  meta: DeckMetaSchema,
+  slides: z.array(SlideSchema),
+});
+export type Deck = z.infer<typeof DeckSchema>;
+
+export const DEFAULT_META: DeckMeta = {
+  version: SCHEMA_VERSION,
+  title: 'Untitled deck',
+  theme: 'default',
+  transition: 'slide',
+  width: LOGICAL_WIDTH,
+  height: LOGICAL_HEIGHT,
+};

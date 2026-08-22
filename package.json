@@ -1,0 +1,22 @@
+{
+  "name": "openslides",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.22.0",
+  "scripts": {
+    "dev": "pnpm --filter @openslides/web dev",
+    "build": "pnpm --filter @openslides/web build",
+    "typecheck": "pnpm -r exec tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2",
+    "@playwright/test": "^1.55.0",
+    "vitest": "^3.2.4",
+    "pixelmatch": "^7.1.0",
+    "pngjs": "^7.0.0",
+    "@types/pngjs": "^6.0.5"
+  },
+  "license": "AGPL-3.0-only"
+}

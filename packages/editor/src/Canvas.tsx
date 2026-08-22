@@ -1,0 +1,218 @@
+import { snapGuides } from '@openslides/core';
+import type { DeckOp } from '@openslides/core';
+import { planSlide } from '@openslides/render';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { useDeck, useCurrentSlide, useEditor, useUI } from './context.tsx';
+import { defaultElementViews, type ElementViewRegistry } from './elements/index.tsx';
+import { MarqueeLayer } from './MarqueeLayer.tsx';
+import { TransformLayer, type TransformController } from './TransformLayer.tsx';
+
+/**
+ * The editing surface.
+ *
+ * A fixed 1280×720 logical stage with exactly one CSS `scale()` on top — the
+ * same single transform reveal.js applies in present mode. Because both
+ * renderers place elements from the same plan into the same logical space,
+ * WYSIWYG holds by construction rather than by calibration.
+ */
+export interface CanvasProps {
+  elementViews?: ElementViewRegistry;
+  /** Hide selection chrome — used by the parity screenshot. */
+  chrome?: boolean;
+  padding?: number;
+}
+
+export function Canvas({ elementViews = defaultElementViews, chrome = true, padding = 24 }: CanvasProps) {
+  const { store, ui } = useEditor();
+  const deck = useDeck();
+  const slide = useCurrentSlide();
+
+  const selection = useUI((s) => s.selection);
+  const zoom = useUI((s) => s.zoom);
+  const zoomMode = useUI((s) => s.zoomMode);
+  const editingElementId = useUI((s) => s.editingElementId);
+
+  // A state ref, not a plain one: the marquee layer needs the node as a prop,
+  // so its arrival has to trigger a render.
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
+  const nodesRef = useRef(new Map<string, HTMLElement>());
+  const [controller, setController] = useState<TransformController | null>(null);
+  const [nodeVersion, setNodeVersion] = useState(0);
+
+  // Zoom to fit, and stay fitted as the window changes — unless the user has
+  // taken manual control of the zoom.
+  useLayoutEffect(() => {
+    if (!viewport || zoomMode !== 'fit') return;
+
+    const fit = (): void => {
+      const available = viewport.getBoundingClientRect();
+      const next = Math.min(
+        (available.width - padding * 2) / deck.meta.width,
+        (available.height - padding * 2) / deck.meta.height,
+      );
+      if (next > 0 && Number.isFinite(next)) ui.getState().setZoom(next, 'fit');
+    };
+
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [deck.meta.width, deck.meta.height, padding, ui, viewport, zoomMode]);
+
+  const plan = useMemo(
+    () => (slide ? planSlide(slide, deck, { mode: 'edit' }) : null),
+    [slide, deck],
+  );
+
+  const selectedElements = useMemo(
+    () => (slide ? slide.elements.filter((el) => selection.includes(el.id)) : []),
+    [slide, selection],
+  );
+
+  const guides = useMemo(
+    () => (slide ? snapGuides(slide, deck.meta, selection) : { vertical: [], horizontal: [] }),
+    [slide, deck.meta, selection],
+  );
+
+  // `nodeVersion` re-reads the ref map after elements mount or unmount.
+  const targets = useMemo(
+    () => selection.map((id) => nodesRef.current.get(id)).filter((n): n is HTMLElement => Boolean(n)),
+    [selection, nodeVersion],
+  );
+
+  const guidelineTargets = useMemo(
+    () =>
+      [...nodesRef.current.entries()]
+        .filter(([id]) => !selection.includes(id))
+        .map(([, node]) => node),
+    [selection, nodeVersion],
+  );
+
+  /**
+   * Ref callbacks, memoised per element id and never discarded.
+   *
+   * Both halves matter. An inline `ref={(node) => …}` is a new function every
+   * render, so React detaches and re-attaches every ref each time; and since
+   * attaching bumps `nodeVersion`, that is an infinite render loop rather than a
+   * performance nuisance. Dropping a callback when its node detaches recreates
+   * the same loop one step later, so the map keeps them for the canvas's life.
+   */
+  const refCallbacks = useRef(new Map<string, (node: HTMLElement | null) => void>());
+  const nodeRef = useCallback((id: string) => {
+    const existing = refCallbacks.current.get(id);
+    if (existing) return existing;
+
+    const callback = (node: HTMLElement | null): void => {
+      if ((nodesRef.current.get(id) ?? null) === node) return;
+      if (node) nodesRef.current.set(id, node);
+      else nodesRef.current.delete(id);
+      setNodeVersion((version) => version + 1);
+    };
+    refCallbacks.current.set(id, callback);
+    return callback;
+  }, []);
+
+  const applyOps = useCallback(
+    (ops: DeckOp[], coalesceKey: string) => store.apply(ops, { coalesceKey }),
+    [store],
+  );
+
+  const onSelect = useCallback((ids: string[]) => ui.getState().setSelection(ids), [ui]);
+
+  // A click that reaches the stage itself hit nothing: clear the selection.
+  const onStagePointerDown = useCallback(
+    (event: ReactPointerEvent) => {
+      if (event.target === event.currentTarget) ui.getState().clearSelection();
+    },
+    [ui],
+  );
+
+  useEffect(() => {
+    if (slide && !slide.elements.some((el) => selection.includes(el.id)) && selection.length > 0) {
+      ui.getState().clearSelection();
+    }
+  }, [slide, selection, ui]);
+
+  if (!slide || !plan) return <div className="os-canvas os-canvas--empty">No slides</div>;
+
+  const scaledSize: CSSProperties = {
+    width: deck.meta.width * zoom,
+    height: deck.meta.height * zoom,
+  };
+
+  return (
+    <div className="os-canvas" ref={setViewport}>
+      <div className="os-canvas__frame" style={scaledSize}>
+        <div
+          className="os-canvas__scaler"
+          style={{
+            width: deck.meta.width,
+            height: deck.meta.height,
+            transform: `scale(${zoom})`,
+            transformOrigin: '0 0',
+          }}
+        >
+          <div
+            className={plan.stage.className}
+            style={plan.stage.style as CSSProperties}
+            onPointerDown={onStagePointerDown}
+          >
+            {plan.elements.map((elementPlan, index) => {
+              const element = slide.elements[index];
+              if (!element) return null;
+              const View = elementViews[element.type];
+              return (
+                <div
+                  key={element.id}
+                  ref={nodeRef(element.id)}
+                  className={elementPlan.frame.className}
+                  style={elementPlan.frame.style as CSSProperties}
+                  {...elementPlan.frame.attrs}
+                >
+                  <View
+                    element={element as never}
+                    plan={elementPlan}
+                    selected={selection.includes(element.id)}
+                    editing={editingElementId === element.id}
+                  />
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {chrome && (
+        <>
+          <TransformLayer
+            slideId={slide.id}
+            targets={targets}
+            elements={selectedElements}
+            zoom={zoom}
+            guides={guides}
+            guidelineTargets={guidelineTargets}
+            disabled={editingElementId !== null}
+            onChange={applyOps}
+            controllerRef={setController}
+          />
+          <MarqueeLayer
+            container={viewport}
+            selection={selection}
+            transform={controller}
+            onSelect={onSelect}
+            disabled={editingElementId !== null}
+          />
+        </>
+      )}
+    </div>
+  );
+}

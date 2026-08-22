@@ -1,0 +1,77 @@
+/*
+ * Editor chrome only. Nothing here may affect what is inside `.os-stage` —
+ * that is `deck.css`'s territory, and anything this file changed would appear
+ * in the editor but not in the presentation.
+ */
+.os-editor {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: #0f1117;
+  color: #cbd5f5;
+  font: 14px/1.4 ui-sans-serif, system-ui, sans-serif;
+}
+
+.os-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #1e2430;
+  flex: none;
+}
+.os-toolbar__group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.os-toolbar__label {
+  min-width: 48px;
+  text-align: center;
+  color: #94a3b8;
+}
+.os-toolbar button {
+  background: #1a2130;
+  border: 1px solid #2a3446;
+  color: inherit;
+  border-radius: 6px;
+  padding: 4px 10px;
+  cursor: pointer;
+  font: inherit;
+}
+.os-toolbar button:hover:not(:disabled) { background: #232c3e; }
+.os-toolbar button:disabled { opacity: 0.4; cursor: default; }
+
+.os-canvas {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #0b0d12;
+}
+.os-canvas--empty { color: #64748b; }
+
+.os-canvas__frame {
+  position: relative;
+  flex: none;
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.5);
+}
+.os-canvas__scaler {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* Elements are selectable targets; the stage itself clears the selection. */
+.os-stage--edit .os-el { cursor: move; }
+.os-stage--edit .os-el[data-locked] { cursor: default; }
+
+/* Selecto's marquee. */
+.selecto-selection {
+  background: rgb(56 189 248 / 0.12);
+  border: 1px solid rgb(56 189 248 / 0.8);
+}

@@ -1,0 +1,46 @@
+import type { DeckStore } from '@openslides/core';
+import type { Deck, Slide } from '@openslides/schema';
+import { createContext, useContext, useSyncExternalStore } from 'react';
+import { useStore } from 'zustand';
+import type { UIState, UIStore } from './ui-state.ts';
+
+/**
+ * The two stores the editor runs on, kept rigorously apart:
+ * the document (`DeckStore`, collaborative, undoable) and the interface
+ * (`UIStore`, local, ephemeral).
+ */
+export interface EditorContextValue {
+  store: DeckStore;
+  ui: UIStore;
+}
+
+const EditorContext = createContext<EditorContextValue | null>(null);
+
+export const EditorProvider = EditorContext.Provider;
+
+export function useEditor(): EditorContextValue {
+  const value = useContext(EditorContext);
+  if (!value) throw new Error('useEditor must be used inside <DeckEditor>');
+  return value;
+}
+
+/**
+ * The document, as plain JSON. `DeckStore` guarantees snapshots share structure
+ * between changes, so components re-render only when their own slide or element
+ * actually changed.
+ */
+export function useDeck(): Deck {
+  const { store } = useEditor();
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+}
+
+export function useUI<T>(selector: (state: UIState) => T): T {
+  const { ui } = useEditor();
+  return useStore(ui, selector);
+}
+
+export function useCurrentSlide(): Slide | undefined {
+  const deck = useDeck();
+  const currentSlideId = useUI((s) => s.currentSlideId);
+  return deck.slides.find((slide) => slide.id === currentSlideId) ?? deck.slides[0];
+}

@@ -1,0 +1,10 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+allowBuilds:
+  esbuild: set this to true or false
+
+# Build scripts are opt-in; esbuild needs one to fetch its platform binary.
+onlyBuiltDependencies:
+  - esbuild

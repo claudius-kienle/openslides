@@ -1,0 +1,30 @@
+{
+  "name": "@openslides/web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@openslides/core": "workspace:*",
+    "@openslides/editor": "workspace:*",
+    "@openslides/present": "workspace:*",
+    "@openslides/render": "workspace:*",
+    "@openslides/schema": "workspace:*",
+    "@openslides/store-yjs": "workspace:*",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.13",
+    "@types/react": "^19.1.10",
+    "@types/react-dom": "^19.1.7",
+    "@vitejs/plugin-react": "^5.0.2",
+    "tailwindcss": "^4.1.13",
+    "vite": "^7.1.5"
+  }
+}
