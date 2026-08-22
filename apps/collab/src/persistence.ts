@@ -1,8 +1,7 @@
 import { Database } from '@hocuspocus/extension-database';
-import { DatabaseSync } from 'node:sqlite';
-import { mkdirSync } from 'node:fs';
-import { dirname } from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import * as Y from 'yjs';
+import { deckIdFrom, touchDeck } from './decks.ts';
 
 /**
  * Server-side persistence.
@@ -13,6 +12,10 @@ import * as Y from 'yjs';
  * keeping it here is that swapping in Postgres later means rewriting this file
  * and nothing else.
  *
+ * The handle is passed in rather than opened here: accounts and documents share
+ * one database, and `:memory:` is scoped to a connection, so opening a second
+ * one would quietly produce a second, empty database (see `db.ts`).
+ *
  * What is stored is `Y.encodeStateAsUpdate(doc)`: the whole document as a single
  * compacted update, not an append-only log of every keystroke. Yjs garbage
  * collects deleted content when it re-encodes, so a document that is edited all
@@ -21,24 +24,10 @@ import * as Y from 'yjs';
  * inheriting by accident.
  */
 export interface PersistenceOptions {
-  /** SQLite file. `:memory:` is honoured, which is what the tests use. */
-  file: string;
+  db: DatabaseSync;
 }
 
-export function createPersistence({ file }: PersistenceOptions): Database {
-  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
-  const db = new DatabaseSync(file);
-
-  // WAL keeps a reader from blocking the write that follows someone's edit.
-  if (file !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS documents (
-      name       TEXT PRIMARY KEY,
-      state      BLOB NOT NULL,
-      updated_at INTEGER NOT NULL
-    )
-  `);
-
+export function createPersistence({ db }: PersistenceOptions): Database {
   const select = db.prepare('SELECT state FROM documents WHERE name = ?');
   const upsert = db.prepare(`
     INSERT INTO documents (name, state, updated_at) VALUES (?, ?, ?)
@@ -55,7 +44,13 @@ export function createPersistence({ file }: PersistenceOptions): Database {
       // Re-encoding rather than storing the incoming update keeps one row per
       // document, and lets Yjs drop tombstones it no longer needs.
       const state = Y.encodeStateAsUpdate(document);
-      upsert.run(documentName, state, Date.now());
+      const now = Date.now();
+      upsert.run(documentName, state, now);
+
+      // A deck's library entry should say when it was last worked on, and this
+      // is the only place that knows.
+      const deckId = deckIdFrom(documentName);
+      if (deckId) touchDeck(db, deckId);
     },
   });
 }

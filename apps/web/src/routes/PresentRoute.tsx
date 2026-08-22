@@ -1,19 +1,32 @@
 import type { PresentationHandle } from '@openslides/core';
 import { revealEngine } from '@openslides/present';
-import { useEffect, useRef } from 'react';
-import { deckKey } from '../deck-store.ts';
+import { useEffect, useMemo, useRef } from 'react';
+import { api } from '../api.ts';
+import { deckKey, serverDeckKey } from '../deck-store.ts';
 import { useHashParams } from '../hash.ts';
 import { useFixtureStore } from '../use-store.ts';
 
 /**
  * reveal.js, mounted through the `PresentationEngine` port — on the same stored
  * deck the editor writes, so presenting shows what you just authored.
+ *
+ * `?id=` presents a deck that belongs to an account, which means opening the
+ * same socket the editor does: a presentation should follow edits made by
+ * whoever is still working on the deck while you are talking over it.
  */
 export function PresentRoute() {
   const params = useHashParams();
-  const { store, ready } = useFixtureStore({
-    persistenceKey: params.has('fresh') ? undefined : deckKey(params.get('deck')),
-  });
+  const id = params.get('id');
+  const token = useMemo(
+    () => (id ? () => api.ticket(id).then((issued) => issued.token) : undefined),
+    [id],
+  );
+
+  const { store, ready } = useFixtureStore(
+    id
+      ? { persistenceKey: serverDeckKey(id), empty: true, room: `deck:${id}`, token }
+      : { persistenceKey: params.has('fresh') ? undefined : deckKey(params.get('deck')) },
+  );
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

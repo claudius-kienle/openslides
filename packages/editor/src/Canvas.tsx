@@ -38,7 +38,7 @@ export interface CanvasProps {
 const SELECTABLE_TARGETS = ['.os-canvas .os-stage--edit .os-el'];
 
 export function Canvas({ elementViews = defaultElementViews, chrome = true, padding = 24 }: CanvasProps) {
-  const { store, ui } = useEditor();
+  const { store, ui, readOnly } = useEditor();
   const deck = useDeck();
   const slide = useCurrentSlide();
 
@@ -145,11 +145,11 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
   const onElementDoubleClick = useCallback(
     (elementId: string) => {
       const element = slide?.elements.find((el) => el.id === elementId);
-      if (!element || element.locked || element.type !== 'text') return;
+      if (readOnly || !element || element.locked || element.type !== 'text') return;
       ui.getState().setSelection([elementId]);
       ui.getState().setEditingElement(elementId);
     },
-    [slide, ui],
+    [slide, ui, readOnly],
   );
 
   // A click that reaches the stage itself hit nothing: clear the selection.
@@ -184,7 +184,7 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
         />
         {chrome && (
           <>
-            {slide.elements.length === 0 && <EmptySlideHint />}
+            {slide.elements.length === 0 && !readOnly && <EmptySlideHint />}
             <RemoteSelections scale={zoom} />
             <RemoteCursors scale={zoom} />
           </>
@@ -200,7 +200,9 @@ export function Canvas({ elementViews = defaultElementViews, chrome = true, padd
             zoom={zoom}
             guides={guides}
             guidelineTargets={guidelineTargets}
-            disabled={editingElementId !== null}
+            /* A reader may still select an element — that is how you read a
+               deck with someone — but the handles that would move it are gone. */
+            disabled={editingElementId !== null || readOnly}
             onChange={applyOps}
             controllerRef={setController}
           />

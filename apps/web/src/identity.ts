@@ -1,14 +1,17 @@
 import type { PeerUser } from '@openslides/core';
 
 /**
- * Who you are, until there are accounts.
+ * Who you are.
  *
- * A name and a colour, chosen once and kept in `localStorage`. This is
- * deliberately the whole of it: identity is round 4's job, and inventing a
- * half-way version here — a login form, a users table — would be work thrown
- * away. What matters now is that presence has *something* stable to show, and
- * that the shape it hands the editor (`PeerUser`) is the shape a real account
- * will produce later.
+ * There are two answers, and both produce the same `PeerUser` — which is what
+ * the shape was written for. Signed in, it is the account: a stable id and the
+ * name on it. Signed out, it is a name and a colour chosen once and kept in
+ * `localStorage`, because the local-first path has no account and still needs
+ * presence to have something to show.
+ *
+ * The colour is picked here in both cases. It is a display detail, nobody
+ * should have to choose one, and deriving it from the account id means the same
+ * person is the same colour in every deck and on every device.
  */
 const STORAGE_KEY = 'openslides-identity';
 
@@ -28,6 +31,26 @@ const COLOURS = [
 ];
 
 const NAMES = ['Ada', 'Bo', 'Cy', 'Dot', 'Eli', 'Fen', 'Gil', 'Hal', 'Ida', 'Jo', 'Kit', 'Lou'];
+
+/**
+ * The signed-in identity. Derived, not stored: an account already has an id and
+ * a name, and a second copy of them in `localStorage` would only be a way for
+ * the two to disagree.
+ */
+export function accountIdentity(account: { id: string; name?: string | null; email: string }): PeerUser {
+  return {
+    id: account.id,
+    name: account.name?.trim() || (account.email.split('@')[0] as string),
+    colour: COLOURS[hash(account.id) % COLOURS.length] as string,
+  };
+}
+
+/** Stable, and spread across the palette — `id.length` would not be. */
+function hash(value: string): number {
+  let result = 0;
+  for (const character of value) result = (result * 31 + character.charCodeAt(0)) >>> 0;
+  return result;
+}
 
 export function loadIdentity(): PeerUser {
   const stored = read();

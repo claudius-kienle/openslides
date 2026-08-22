@@ -47,6 +47,12 @@ export interface CommandContext {
   selection: string[];
   store: DeckStore;
   ui: UIStore;
+  /**
+   * The document may be read but not changed — someone with view access to a
+   * shared deck. Enforced once, in `runCommand`, rather than in each of the
+   * commands below.
+   */
+  readOnly?: boolean;
 }
 
 export interface Command {
@@ -422,7 +428,22 @@ export function commandEntries(): [CommandId, Command][] {
 
 export function runCommand(id: CommandId, context: CommandContext): void {
   const command = getCommand(id);
-  if (command.enabled(context)) command.run(context);
+  if (!isAvailable(command, context)) return;
+  command.run(context);
+}
+
+/**
+ * Whether a command may run at all — its own `enabled`, and, on a read-only
+ * document, whether it changes anything.
+ *
+ * One gate rather than a `readOnly` check inside forty commands: a command
+ * added later is refused by default, which is the direction a permission check
+ * should fail in. `view` commands — zoom, panels, the shortcut sheet — are
+ * about looking at the document, so they stay available.
+ */
+export function isAvailable(command: Command, context: CommandContext): boolean {
+  if (context.readOnly && command.group !== 'view') return false;
+  return command.enabled(context);
 }
 
 // ---------------------------------------------------------------------------
@@ -434,6 +455,7 @@ export function insertElement(
   type: ElementType,
   init: Partial<Element> = {},
 ): void {
+  if (context.readOnly) return;
   const { slide } = context;
   if (!slide) return;
 

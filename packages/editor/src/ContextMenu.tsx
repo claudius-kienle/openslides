@@ -1,6 +1,6 @@
 import * as Menu from '@radix-ui/react-context-menu';
 import type { ReactNode } from 'react';
-import { getCommand, runCommand, type CommandId } from './commands.ts';
+import { getCommand, isAvailable, runCommand, type CommandId } from './commands.ts';
 import { useCommandContext } from './context.tsx';
 import { formatShortcut } from './hotkeys.ts';
 
@@ -34,7 +34,7 @@ export function CanvasContextMenu({ children }: { children: ReactNode }) {
                   <Menu.Item
                     key={id}
                     className="os-menu__item"
-                    disabled={!command.enabled(context)}
+                    disabled={!isAvailable(command, context)}
                     onSelect={() => runCommand(id, context)}
                   >
                     <span>{command.label}</span>

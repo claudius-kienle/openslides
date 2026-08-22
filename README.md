@@ -7,14 +7,17 @@ An open-source, collaborative visual editor for [reveal.js](https://revealjs.com
 Round one retired the project's biggest architectural risk — **a slide built in
 the editor must be pixel-identical when reveal.js presents it** — and put every
 third-party dependency behind a boundary we own. Round two made the editor able
-to author a deck. Round three made two people able to author it at once.
+to author a deck. Round three made two people able to author it at once. Round
+four made a deck belong to someone.
 
 None of it is asserted on trust: `tests/parity.spec.ts` screenshots the two
 renderers and reports **0.0000% of pixels differ**, `tests/authoring.spec.ts`
 builds a deck from an empty document through the interface, then presents it and
-steps its fragments, and `tests/collaboration.spec.ts` runs two browsers against
-a real server — including taking one offline, editing on both sides, and
-reconnecting.
+steps its fragments, `tests/collaboration.spec.ts` runs two browsers against a
+real server — including taking one offline, editing on both sides, and
+reconnecting — and `tests/accounts.spec.ts` signs two people in through the real
+magic-link flow and checks that the invited one can watch a deck, cannot change
+it, and that a third person is not even told it exists.
 
 ## Running it
 
@@ -29,15 +32,19 @@ pixi run typecheck
 pixi run build
 ```
 
-For collaboration, run `pixi run collab` beside `pixi run dev` and open
-`#/edit?collab` in two windows. The editor works with the server down — it is
+For collaboration and accounts, run `pixi run collab` beside `pixi run dev` and
+copy `.env.example` to `.env`. The editor works with the server down — it is
 just no longer shared — so starting it is optional.
 
-Three routes:
+With no `SMTP_*` configured the server runs a development mailer: sign-in links
+are printed to its log and written to `.data/mail/`, so you can sign in on a
+laptop with no mail server anywhere in sight.
 
 | Route | What it is |
 | --- | --- |
-| `#/edit` | The editor. `?deck=<name>` picks a deck, `?empty` starts blank, `?fresh` makes it throwaway, `?collab` joins the room of that deck (`?collab=<room>` names one). |
+| `#/edit` | The editor. `?id=<uuid>` opens a deck that belongs to an account; `?deck=<name>` a local one, with `?empty` to start blank, `?fresh` to make it throwaway, and `?collab` to join an ad-hoc room (`?collab=<room>` names one). |
+| `#/decks` | Your library: decks you own and decks other people have shared with you. |
+| `#/signin` | One email field. There is no password. |
 | `#/present` | The same stored deck through reveal.js — what you just authored, not a fixture. |
 | `#/parity` | Both stacked, with difference blending — identical pixels go black. |
 
@@ -59,8 +66,11 @@ store-yjs           present                editor
                        ↑
                     apps/web — routing and shell only
 
-apps/collab  Hocuspocus + SQLite: a relay with a database and no application
-             logic. No package imports it; the browser reaches it over a socket.
+apps/collab  Hocuspocus + SQLite + Better Auth: a relay, a database, and the
+             smallest amount of application logic that lets it refuse someone —
+             who owns a deck and who was invited to it. It still knows nothing
+             about slides. No package imports it; the browser reaches it over a
+             socket and a small HTTP API.
 ```
 
 No package imports from one below it in that list; that rule is encoded in each
@@ -76,6 +86,8 @@ rather than a lint warning.
 | Element types | three total `Record<ElementType, …>` registries | `render/elements`, `editor/elements`, `editor/panels/inspector` | add a key; TypeScript points at every site |
 | Rich text | `TextHandle` (`packages/core/src/ports/store.ts`) | TipTap + y-prosemirror in `editor/text/RichText.tsx`, schema in `packages/richtext` | one component and one package |
 | Presence | `PresencePort` (`packages/core/src/ports/presence.ts`) | Yjs awareness in `store-yjs/src/presence.ts` | one file |
+| Accounts | `onAuthenticate` + the deck API (`apps/collab/src/auth/`) | Better Auth, magic links | one directory |
+| Mail | `Mailer` (`apps/collab/src/mail.ts`) | nodemailer over SMTP | one function |
 | Syntax highlighting | `Highlighter` (`packages/render/src/highlight.ts`) | highlight.js | one adapter |
 | Direct manipulation | `<TransformLayer>`, `<MarqueeLayer>` | react-moveable, react-selecto | two components |
 
@@ -181,19 +193,55 @@ mistakes have the same symptom: undo works inside a text box and nowhere else.
 socket, so the editor opens and edits with the server down and catches up when it
 returns. `store-yjs/src/local-first.test.ts` holds that line.
 
-Identity is anonymous for now — a name and colour in `localStorage` — and the
-server checks a shared `COLLAB_TOKEN`, or warns loudly that it is open. Both are
-one function away from real accounts.
+## Accounts and sharing
+
+Sign-in is a magic link and nothing else. No password to hash, leak, reset or
+support — and, the reason it was chosen over the alternatives, **inviting a
+stranger and signing them in are the same flow**: you share a deck with an
+address, they get one mail, and the deck is waiting for them when they follow
+it. `deck_invites` holds the invitation until an account exists for that
+address; `claimInvites` turns it into a membership on the way in.
+
+Better Auth owns the session, the token lifetime and the rate limit, over the
+same `node:sqlite` handle the documents use — one database, one file, no second
+driver. Swapping it out is one directory.
+
+**Authorisation happens twice, and it has to.** The HTTP API mints a
+short-lived, HMAC-signed *ticket* naming one deck and one role; the socket
+verifies the signature and marks a viewer's connection `readOnly`, so Hocuspocus
+discards anything it sends. The editor *also* refuses to change a read-only
+document — not as the security boundary, but because a viewer handed a working
+interface would watch their work vanish on the next reload. The ticket is bound
+to a single deck: without that, a ticket for a deck you own would open every
+other deck on the server.
+
+**Rooms come in two kinds, governed differently on purpose.** `deck:<id>` is an
+owned deck and always needs a ticket. Anything else is an ad-hoc room —
+`#/edit?collab=demo`, the local-first path — and keeps the rule it always had:
+open, or gated by a shared `COLLAB_TOKEN`. That split is what lets a laptop keep
+working with no accounts at all while a deployed server can still refuse a
+stranger.
+
+None of it is a login wall. Signed out, the editor is exactly what it was: a
+local document in IndexedDB, no session, no network, nothing to ask permission
+for. `tests/accounts.spec.ts` asserts that too, because it is the property most
+easily broken by accident.
 
 ## What is not here yet
 
-Comments, revision history, auth and teams, a deck library, share links, media
-upload, PDF and static-bundle export, import, themes, vertical slides, Docker
-Compose, CI.
+Comments, revision history, teams and organisations above per-deck membership,
+anonymous share links, media upload, PDF and static-bundle export, import,
+themes, vertical slides, Docker Compose, CI.
 
-The seams they attach to already exist: `apps/collab/src/auth.ts` for sessions
-and membership, `renderStandaloneHTML` for the offline bundle, and three total
-element registries for new element types.
+The seams they attach to already exist: `renderStandaloneHTML` for the offline
+bundle, three total element registries for new element types, and the deck API
+for anything that needs to know who someone is.
+
+A magic link is a bearer token in an inbox: whoever reads the mail is the user.
+That is the accepted trade of the method, mitigated by a ten-minute single-use
+token and a rate limit, and the reason a second factor is a later round rather
+than never. Presence names are still asserted by the client — the server
+authorises the connection, not the contents of an awareness update.
 
 [**ROADMAP.md**](./ROADMAP.md) lists all of it as checkboxes, each one named
 with the seam it hangs off — along with what is already done, and the debts this

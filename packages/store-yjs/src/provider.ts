@@ -14,8 +14,12 @@ export interface CollabOptions {
   url: string;
   /** Document name on that server — one room per deck. */
   room: string;
-  /** Shared room token until real sessions exist. */
-  token?: string;
+  /**
+   * What the server is shown on connect. A function is re-invoked on every
+   * reconnection, which is how a short-lived ticket survives an outage longer
+   * than the ticket itself.
+   */
+  token?: string | (() => Promise<string>);
 }
 
 export function connectProvider(doc: Y.Doc, options: CollabOptions): HocuspocusProvider {

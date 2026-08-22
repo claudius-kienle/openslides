@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { commandEntries, getCommand, runCommand, type CommandContext, type CommandId } from './commands.ts';
+import { commandEntries, getCommand, isAvailable, runCommand, type CommandContext, type CommandId } from './commands.ts';
 
 /**
  * Keyboard shortcuts, read straight off the command table.
@@ -91,7 +91,7 @@ export function useHotkeys(context: CommandContext, enabled = true): void {
       if (!id) return;
 
       const command = getCommand(id);
-      if (!command.enabled(context)) {
+      if (!isAvailable(command, context)) {
         // Still swallow the browser default: ⌘D should never bookmark the page
         // just because nothing is selected.
         event.preventDefault();

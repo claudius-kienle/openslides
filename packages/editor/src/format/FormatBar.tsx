@@ -21,7 +21,7 @@ import {
   Underline as UnderlineIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { getCommand, runCommand, type CommandId } from '../commands.ts';
+import { getCommand, isAvailable, runCommand, type CommandId } from '../commands.ts';
 import { useCommandContext, useUI } from '../context.tsx';
 import { ColorSwatch } from '../panels/inspector/fields.tsx';
 import { usePatch } from '../panels/inspector/usePatch.ts';
@@ -352,7 +352,7 @@ function ElementControls() {
               <Dropdown.Item
                 key={id}
                 className="os-menu__item"
-                data-disabled={getCommand(id).enabled(context) ? undefined : ''}
+                data-disabled={isAvailable(getCommand(id), context) ? undefined : ''}
                 onSelect={() => runCommand(id, context)}
               >
                 <span>{label}</span>
@@ -402,7 +402,7 @@ function CommandButton({
     <ToolbarButton
       label={label}
       shortcut={command.shortcut}
-      disabled={!command.enabled(context)}
+      disabled={!isAvailable(command, context)}
       onClick={() => runCommand(id, context)}
     >
       {children}

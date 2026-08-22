@@ -13,6 +13,8 @@ import type { UIState, UIStore } from './ui-state.ts';
 export interface EditorContextValue {
   store: DeckStore;
   ui: UIStore;
+  /** The document may be read but not changed. See `DeckEditor`'s `readOnly`. */
+  readOnly: boolean;
 }
 
 const EditorContext = createContext<EditorContextValue | null>(null);
@@ -51,13 +53,18 @@ export function useCurrentSlide(): Slide | undefined {
  * Menus, the toolbar and the keyboard handler all take this and nothing else.
  */
 export function useCommandContext(): CommandContext {
-  const { store, ui } = useEditor();
+  const { store, ui, readOnly } = useEditor();
   const deck = useDeck();
   const slide = useCurrentSlide();
   const selection = useUI((s) => s.selection);
 
   return useMemo(
-    () => ({ deck, slide, selection, store, ui }),
-    [deck, slide, selection, store, ui],
+    () => ({ deck, slide, selection, store, ui, readOnly }),
+    [deck, slide, selection, store, ui, readOnly],
   );
+}
+
+/** Whether this client may change the document. */
+export function useReadOnly(): boolean {
+  return useEditor().readOnly;
 }

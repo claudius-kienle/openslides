@@ -14,12 +14,12 @@ export function useFixtureStore(options: CreateStoreOptions = {}): {
   store: DeckStore | null;
   ready: boolean;
 } {
-  const { persistenceKey, empty, room } = options;
+  const { persistenceKey, empty, room, token, url } = options;
   const [store, setStore] = useState<DeckStore | null>(null);
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const created = createFixtureStore({ persistenceKey, empty, room });
+    const created = createFixtureStore({ persistenceKey, empty, room, token, url });
     let alive = true;
 
     setStore(created);
@@ -33,7 +33,10 @@ export function useFixtureStore(options: CreateStoreOptions = {}): {
       setStore(null);
       created.destroy();
     };
-  }, [persistenceKey, empty, room]);
+    // `token` is deliberately absent from the dependency list: it is a function
+    // that mints a fresh ticket per connection, and a new identity for it on
+    // every render would tear the socket down and rebuild it on every render.
+  }, [persistenceKey, empty, room, url]);
 
   return { store, ready };
 }

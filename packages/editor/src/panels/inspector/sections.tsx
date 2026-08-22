@@ -12,7 +12,7 @@ import {
   MoveUp,
   Unlock,
 } from 'lucide-react';
-import { getCommand, runCommand, type CommandContext, type CommandId } from '../../commands.ts';
+import { getCommand, isAvailable, runCommand, type CommandContext, type CommandId } from '../../commands.ts';
 import { useCommandContext, useDeck, useEditor } from '../../context.tsx';
 import type { ReactNode } from 'react';
 import { ColorField, NumberField, Row, SelectField, TextField, ToggleField } from './fields.tsx';
@@ -332,7 +332,7 @@ function CommandButton({ id, title, children }: { id: CommandId; title: string; 
       type="button"
       title={title}
       className="os-iconbutton"
-      disabled={!getCommand(id).enabled(context)}
+      disabled={!isAvailable(getCommand(id), context)}
       onClick={() => runCommand(id, context)}
     >
       {children}

@@ -29,7 +29,7 @@ import { StageView } from '../StageView.tsx';
 const THUMBNAIL_WIDTH = 168;
 
 export function SlideStrip() {
-  const { store, ui } = useEditor();
+  const { store, ui, readOnly } = useEditor();
   const deck = useDeck();
   const context = useCommandContext();
   const currentSlideId = useUI((s) => s.currentSlideId);
@@ -37,7 +37,7 @@ export function SlideStrip() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
 
   const onDragEnd = ({ active, over }: DragEndEvent): void => {
-    if (!over || active.id === over.id) return;
+    if (readOnly || !over || active.id === over.id) return;
     const from = deck.slides.findIndex((slide) => slide.id === active.id);
     const to = deck.slides.findIndex((slide) => slide.id === over.id);
     if (from < 0 || to < 0) return;
@@ -48,9 +48,11 @@ export function SlideStrip() {
     <aside className="os-panel os-slides">
       <header className="os-panel__header">
         <span>Slides</span>
-        <button type="button" title="New slide" onClick={() => runCommand('addSlide', context)}>
-          <Plus size={14} />
-        </button>
+        {!readOnly && (
+          <button type="button" title="New slide" onClick={() => runCommand('addSlide', context)}>
+            <Plus size={14} />
+          </button>
+        )}
       </header>
 
       <div className="os-slides__list">
@@ -78,13 +80,15 @@ export function SlideStrip() {
           that is where the second way to add one lives — the same command as the
           header button and ⌘⏎, just somewhere it can be found by accident.
         */}
-        <button
-          type="button"
-          className="os-slides__add"
-          onClick={() => runCommand('addSlide', context)}
-        >
-          <Plus size={14} /> New slide
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            className="os-slides__add"
+            onClick={() => runCommand('addSlide', context)}
+          >
+            <Plus size={14} /> New slide
+          </button>
+        )}
       </div>
     </aside>
   );
@@ -98,6 +102,7 @@ interface SortableSlideProps {
 }
 
 function SortableSlide({ slide, index, current, onSelect }: SortableSlideProps) {
+  const { readOnly } = useEditor();
   const deck = useDeck();
   const context = useCommandContext();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
@@ -128,7 +133,7 @@ function SortableSlide({ slide, index, current, onSelect }: SortableSlideProps) 
         <StageView deck={deck} slide={slide} scale={scale} inert />
       </div>
 
-      <div className="os-slides__actions">
+      <div className="os-slides__actions" hidden={readOnly}>
         <button
           type="button"
           title="Duplicate slide"

@@ -35,6 +35,15 @@ export interface DeckEditorProps {
    * editor still runs — it simply publishes nothing about itself.
    */
   user?: PeerUser | null;
+  /**
+   * Show the document but refuse every change to it — someone with view access
+   * to a shared deck.
+   *
+   * The server enforces this too, and has to: it is the half a determined
+   * viewer cannot get around. This half exists so that a viewer is never handed
+   * an interface that appears to work and quietly loses what they type.
+   */
+  readOnly?: boolean;
   elementViews?: ElementViewRegistry;
   /** Chrome rendered above the canvas. Defaults to the built-in toolbar. */
   toolbar?: ReactNode;
@@ -49,6 +58,7 @@ export function DeckEditor({
   store,
   initialSlideId,
   user = null,
+  readOnly = false,
   elementViews,
   toolbar,
   slidePanel,
@@ -57,7 +67,7 @@ export function DeckEditor({
   className,
 }: DeckEditorProps) {
   const ui = useMemo(() => createUIStore({ currentSlideId: initialSlideId ?? null }), [initialSlideId]);
-  const context = useMemo(() => ({ store, ui }), [store, ui]);
+  const context = useMemo(() => ({ store, ui, readOnly }), [store, ui, readOnly]);
 
   // The canvas draws the deck, so it needs the deck's stylesheet — the same one
   // the presentation engine mounts. Without it elements have no positioning at
@@ -80,8 +90,9 @@ export function DeckEditor({
               <>
                 <Toolbar />
                 {/* The formatting bar belongs to the default toolbar: a host
-                    that replaces one is replacing both. */}
-                <FormatBar />
+                    that replaces one is replacing both. It is also the one
+                    piece of chrome with nothing to offer a reader. */}
+                {!readOnly && <FormatBar />}
                 <ShortcutsDialog />
               </>
             ) : (
@@ -91,7 +102,10 @@ export function DeckEditor({
               elementViews={elementViews}
               canvas={canvas}
               slidePanel={slidePanel}
-              inspectorPanel={inspectorPanel}
+              /* Every field in the inspector writes; there is nothing in it a
+                 reader can use, so it is not rendered rather than rendered
+                 forty times disabled. */
+              inspectorPanel={readOnly ? null : inspectorPanel}
             />
           </div>
         </Tooltip.Provider>

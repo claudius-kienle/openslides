@@ -44,13 +44,25 @@ in which each item stops being optional for a real user.
 - [x] `tests/collaboration.spec.ts`: two browsers, one taken offline, both
       editing, then reconnected
 
-### Since — the chrome pass
+### The chrome pass
 
 - [x] Contextual formatting row following the caret
 - [x] Text / Image / Shape as buttons; the rest one menu away
 - [x] Empty slide states that offer to fill themselves
 - [x] Tooltips carrying shortcuts; `?` sheet generated from the command table
 - [x] Application header with deck name and Present; developer nav removed
+
+### Round 4 — accounts
+
+- [x] Magic-link sign-in (Better Auth), no passwords anywhere
+- [x] Decks that belong to an account, with a library at `#/decks`
+- [x] Sharing by address, including addresses with no account yet
+- [x] Roles — owner, editor, viewer — enforced on the socket *and* in the editor
+- [x] HMAC tickets bound to one deck, minted per connection
+- [x] `Mailer` port: SMTP for real, a spool file for development and tests
+- [x] Signed out, the editor is unchanged: no session, no network, no wall
+- [x] `tests/accounts.spec.ts`: two accounts, one deck — the invited one watches,
+      cannot write, is promoted, and a third is not told the deck exists
 
 ## Next
 
@@ -69,17 +81,20 @@ That is the sharpest remaining limit.
 - [ ] **Share links.** A room name plus a capability token; `apps/collab`
       already checks a token on connect.
 
-### Accounts and teams
+### Accounts, continued
 
-- [ ] **Real sessions.** `apps/collab/src/auth.ts` is one function —
-      `onAuthenticate` — and currently compares a shared secret. Replacing it
-      with session lookup touches nothing else.
-- [ ] **Membership and per-deck permissions**, including read-only viewers.
-- [ ] **Named identity.** Presence is anonymous — a name and colour in
-      `localStorage` (`apps/web/src/identity.ts`). It becomes real by reading
-      the session instead.
-- [ ] **A deck library.** Listing, renaming, deleting and duplicating decks.
-      Needs a server-side index; the browser only ever knows its own decks.
+- [ ] **Anonymous share links.** A signed link that opens one deck read-only
+      with no account at all — the "send it to the room" case that an
+      invitation by address does not cover.
+- [ ] **Teams.** Membership is per deck today. An organisation is a second
+      table and a second place to resolve a role, not a new idea.
+- [ ] **Profile.** A person can be renamed only by the local part of their
+      address; there is no screen for changing it or for choosing a colour.
+- [ ] **Duplicating a deck**, and moving a local deck into an account.
+- [ ] **Server-side awareness validation**, so a peer cannot claim a name that
+      is not theirs.
+- [ ] **A second factor**, for anyone who wants one — the magic link is a
+      bearer token in an inbox.
 
 ### Media and content
 
@@ -101,6 +116,9 @@ That is the sharpest remaining limit.
       applies, but comments must persist, so they need their own map.
 - [ ] **Revision history.** Yjs keeps the update log; the missing parts are
       periodic named snapshots and a UI for reading one without loading it.
+- [ ] **Session-aware disconnects.** A demoted collaborator keeps the rights of
+      the connection they already hold until it drops; only the next ticket is
+      smaller. Closing their sockets on a role change is the fix.
 - [ ] **Faster disconnect detection.** `tests/collaboration.spec.ts` documents
       why the offline window is not asserted on: Hocuspocus notices a dead
       socket only after `messageReconnectTimeout` (30 s), and lowering it would
@@ -129,3 +147,7 @@ That is the sharpest remaining limit.
       selecting an element.
 - [ ] **Mobile and tablet.** Currently unconsidered — the editor assumes a
       pointer and a wide window.
+
+
+- [ ] **Polls**
+- [ ] **Q&A during presentations**

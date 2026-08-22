@@ -19,7 +19,7 @@ import {
   Type,
   Undo2,
 } from 'lucide-react';
-import { getCommand, insertElement, runCommand, type CommandId } from './commands.ts';
+import { getCommand, insertElement, isAvailable, runCommand, type CommandId } from './commands.ts';
 import { useCommandContext, useDeck, useEditor, useUI } from './context.tsx';
 import { ELEMENT_LABELS, INSERTABLE_TYPES } from './panels/inspector/registry.tsx';
 import { Avatars } from './presence/Avatars.tsx';
@@ -50,7 +50,7 @@ const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2];
  * command table, so a replacement cannot get out of step.
  */
 export function Toolbar() {
-  const { ui } = useEditor();
+  const { ui, readOnly } = useEditor();
   const context = useCommandContext();
   const deck = useDeck();
   const zoom = useUI((s) => s.zoom);
@@ -69,72 +69,78 @@ export function Toolbar() {
 
       <BarSeparator className="os-toolbar__separator" />
 
-      <button
-        type="button"
-        className="os-button--primary"
-        onClick={() => runCommand('addSlide', context)}
-      >
-        <Plus size={14} /> New slide
-      </button>
+      {/* Everything between here and the next separator makes a change, so a
+          reader is shown none of it rather than a row of dead buttons. */}
+      {!readOnly && (
+        <>
+          <button
+            type="button"
+            className="os-button--primary"
+            onClick={() => runCommand('addSlide', context)}
+          >
+            <Plus size={14} /> New slide
+          </button>
 
-      <div className="os-toolbar__group">
-        {PRIMARY_INSERTS.map((type) => {
-          const Icon = TYPE_ICONS[type];
-          return (
-            <button key={type} type="button" onClick={() => insertElement(context, type)}>
-              <Icon size={14} /> {ELEMENT_LABELS[type]}
-            </button>
-          );
-        })}
+          <div className="os-toolbar__group">
+            {PRIMARY_INSERTS.map((type) => {
+              const Icon = TYPE_ICONS[type];
+              return (
+                <button key={type} type="button" onClick={() => insertElement(context, type)}>
+                  <Icon size={14} /> {ELEMENT_LABELS[type]}
+                </button>
+              );
+            })}
 
-        <Dropdown.Root>
-          <Dropdown.Trigger asChild>
-            <button type="button" aria-label="More elements">
-              <MoreHorizontal size={14} />
-              <ChevronDown size={13} />
-            </button>
-          </Dropdown.Trigger>
-          <Dropdown.Portal>
-            <Dropdown.Content
-              className="os-menu"
-              sideOffset={6}
-              align="start"
-              // Radix returns focus to the trigger when the menu closes, which
-              // would leave the next keystroke — ⌘⏎ for a new slide, say —
-              // reopening this menu instead of reaching the editor.
-              onCloseAutoFocus={(event) => event.preventDefault()}
-            >
-              {INSERTABLE_TYPES.map((type) => {
-                const Icon = TYPE_ICONS[type];
-                return (
-                  <Dropdown.Item
-                    key={type}
-                    className="os-menu__item"
-                    onSelect={() => insertElement(context, type)}
-                  >
-                    <span>
-                      <Icon size={13} /> {ELEMENT_LABELS[type]}
-                    </span>
-                  </Dropdown.Item>
-                );
-              })}
-            </Dropdown.Content>
-          </Dropdown.Portal>
-        </Dropdown.Root>
-      </div>
+            <Dropdown.Root>
+              <Dropdown.Trigger asChild>
+                <button type="button" aria-label="More elements">
+                  <MoreHorizontal size={14} />
+                  <ChevronDown size={13} />
+                </button>
+              </Dropdown.Trigger>
+              <Dropdown.Portal>
+                <Dropdown.Content
+                  className="os-menu"
+                  sideOffset={6}
+                  align="start"
+                  // Radix returns focus to the trigger when the menu closes, which
+                  // would leave the next keystroke — ⌘⏎ for a new slide, say —
+                  // reopening this menu instead of reaching the editor.
+                  onCloseAutoFocus={(event) => event.preventDefault()}
+                >
+                  {INSERTABLE_TYPES.map((type) => {
+                    const Icon = TYPE_ICONS[type];
+                    return (
+                      <Dropdown.Item
+                        key={type}
+                        className="os-menu__item"
+                        onSelect={() => insertElement(context, type)}
+                      >
+                        <span>
+                          <Icon size={13} /> {ELEMENT_LABELS[type]}
+                        </span>
+                      </Dropdown.Item>
+                    );
+                  })}
+                </Dropdown.Content>
+              </Dropdown.Portal>
+            </Dropdown.Root>
+          </div>
 
-      <BarSeparator className="os-toolbar__separator" />
+          <BarSeparator className="os-toolbar__separator" />
 
-      <div className="os-toolbar__group">
-        <ToolbarCommand id="undo" label="Undo">
-          <Undo2 size={14} />
-        </ToolbarCommand>
-        <ToolbarCommand id="redo" label="Redo">
-          <Redo2 size={14} />
-        </ToolbarCommand>
-      </div>
+          <div className="os-toolbar__group">
+            <ToolbarCommand id="undo" label="Undo">
+              <Undo2 size={14} />
+            </ToolbarCommand>
+            <ToolbarCommand id="redo" label="Redo">
+              <Redo2 size={14} />
+            </ToolbarCommand>
+          </div>
 
-      <BarSeparator className="os-toolbar__separator" />
+          <BarSeparator className="os-toolbar__separator" />
+        </>
+      )}
 
       <div className="os-toolbar__group">
         <ToolbarCommand id="previousSlide" label="Previous slide">
@@ -224,7 +230,7 @@ function ToolbarCommand({
     <ToolbarButton
       label={label}
       shortcut={command.shortcut}
-      disabled={!command.enabled(context)}
+      disabled={!isAvailable(command, context)}
       onClick={() => runCommand(id, context)}
     >
       {children}

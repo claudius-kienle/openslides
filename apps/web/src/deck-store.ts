@@ -9,6 +9,18 @@ import { createYjsDeckStore } from '@openslides/store-yjs';
  * change to this file alone — nothing downstream knows which store it got.
  */
 /**
+ * The IndexedDB key for a deck that lives on the server.
+ *
+ * Owned decks keep a local copy like every other document, which is what lets
+ * one open while the network is down. The id namespace is kept separate from
+ * the local `?deck=<name>` one so a local deck called `talk` and a server deck
+ * can never collide.
+ */
+export function serverDeckKey(id: string): string {
+  return `openslides-deck-${id}`;
+}
+
+/**
  * Decks are addressed by name in the URL — `#/edit?deck=talk` — and stored under
  * that name locally. It is the smallest thing that makes "edit this, then
  * present this" true rather than "edit a deck, then present the fixture", and it
@@ -25,6 +37,14 @@ export interface CreateStoreOptions {
   empty?: boolean;
   /** Room to collaborate in. Omit to stay single-player. */
   room?: string | null;
+  /**
+   * What to present to the server. A function is re-invoked on every
+   * reconnection, which is how an owned deck's short-lived ticket outlives the
+   * connection it was minted for.
+   */
+  token?: string | (() => Promise<string>);
+  /** Explicit server URL, for a deck that is only reachable through one. */
+  url?: string;
 }
 
 /**
@@ -54,7 +74,7 @@ export function collabRoom(params: URLSearchParams, key: string): string | null 
 export function createFixtureStore(options: CreateStoreOptions = {}): DeckStore & {
   whenReady: Promise<void>;
 } {
-  const url = COLLAB_URL ?? (import.meta.env.DEV ? 'ws://127.0.0.1:1234' : undefined);
+  const url = options.url ?? COLLAB_URL ?? (import.meta.env.DEV ? 'ws://127.0.0.1:1234' : undefined);
 
   return createYjsDeckStore({
     initial: options.empty ? createEmptyDeck() : createFixtureDeck(),
@@ -62,6 +82,9 @@ export function createFixtureStore(options: CreateStoreOptions = {}): DeckStore 
     // Seeding happens locally either way: `whenReady` waits for IndexedDB, not
     // for the socket, so the editor opens with the server down and catches up
     // when it returns.
-    collab: options.room && url ? { url, room: options.room, token: COLLAB_TOKEN } : undefined,
+    collab:
+      options.room && url
+        ? { url, room: options.room, token: options.token ?? COLLAB_TOKEN }
+        : undefined,
   });
 }

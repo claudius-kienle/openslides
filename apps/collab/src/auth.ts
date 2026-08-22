@@ -1,41 +1,64 @@
 import type { onAuthenticatePayload } from '@hocuspocus/server';
+import { verifyTicket } from './auth/ticket.ts';
+import { deckIdFrom } from './decks.ts';
 
 /**
- * Authentication, in the shape round 4 will replace.
+ * Who may open a socket, and with what rights.
  *
- * There are no accounts yet, so a deck is protected by a single shared token
- * from the environment: enough to keep a deployed server from being an open
- * write endpoint, and nowhere near enough to be called authorisation. It is one
- * function with one hook so that when Better Auth and workspace membership land,
- * the change is *here* — look up the session, check membership of the deck named
- * by `documentName`, and return the user — and not spread through the server.
+ * There are two kinds of room, and they are governed differently on purpose:
  *
- * With no token configured the server is open. That is the right default for
- * `pnpm dev` on a laptop and the wrong one anywhere else, so it says so loudly
- * on startup rather than failing quietly in production.
+ * - **`deck:<id>` — a deck that belongs to an account.** A ticket from the HTTP
+ *   API is required, it is bound to that one deck, and the role it carries
+ *   decides whether the connection may write at all. `readOnly` here is not
+ *   decoration: Hocuspocus discards updates from such a connection, so a viewer
+ *   cannot change the document however they reach it.
+ * - **Any other name — an ad-hoc room**, which is what `#/edit?collab=demo` and
+ *   the local-first path use. These have no owner and no guest list, so they
+ *   keep the rule they have always had: open, or gated by a shared
+ *   `COLLAB_TOKEN`.
+ *
+ * The split is what lets a laptop keep working with no accounts at all while a
+ * deployed server can still refuse a stranger.
  */
 export interface AuthOptions {
-  /** Shared secret every client must present. Undefined leaves the server open. */
-  token: string | undefined;
+  /** Signs tickets. Without it this server has no accounts and no owned decks. */
+  secret: string | undefined;
+  /** Shared secret for ad-hoc rooms. Undefined leaves that space open. */
+  roomToken: string | undefined;
 }
 
-export function createAuth({ token }: AuthOptions) {
-  return async ({ token: presented, documentName }: onAuthenticatePayload) => {
-    if (token && presented !== token) {
+export function createSocketAuth({ secret, roomToken }: AuthOptions) {
+  return async ({ token: presented, documentName, connectionConfig }: onAuthenticatePayload) => {
+    const deckId = deckIdFrom(documentName);
+
+    if (deckId === undefined) {
       // Hocuspocus turns a throw into a refused connection; the client sees an
       // authentication failure and stops retrying.
-      throw new Error(`not authorised for ${documentName}`);
+      if (roomToken && presented !== roomToken) throw new Error(`not authorised for ${documentName}`);
+      return { user: null };
     }
 
-    // Round 4 returns the real user here, and presence stops being anonymous.
-    return { user: null };
+    if (!secret) throw new Error('this server has no accounts, so it has no owned decks');
+
+    const ticket = verifyTicket(secret, presented, { deckId });
+    if (!ticket) throw new Error(`not authorised for ${documentName}`);
+
+    connectionConfig.readOnly = ticket.role === 'viewer';
+    return { user: { id: ticket.userId, name: ticket.name, role: ticket.role } };
   };
 }
 
-export function warnIfOpen(token: string | undefined): void {
-  if (token) return;
-  console.warn(
-    '[collab] COLLAB_TOKEN is unset — every client may read and write every deck.\n' +
-      '[collab] Fine for local development. Set it before this is reachable by anyone else.',
-  );
+export function warnIfOpen({ secret, roomToken }: AuthOptions): void {
+  if (!secret) {
+    console.warn(
+      '[collab] AUTH_SECRET is unset — there are no accounts, and no deck can be owned.\n' +
+        '[collab] Fine for local development. Set it before this is reachable by anyone else.',
+    );
+  }
+  if (!roomToken) {
+    console.warn(
+      '[collab] COLLAB_TOKEN is unset — anyone may read and write any ad-hoc room.\n' +
+        '[collab] Owned decks are unaffected: those always need a ticket.',
+    );
+  }
 }
