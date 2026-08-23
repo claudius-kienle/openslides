@@ -38,6 +38,8 @@ disagreement is written down.
 | Maths | `RevealMath.KaTeX`, `$…$` in the markup | a Math block **and** inline maths in text | inline and block KaTeX nodes, drawn by a render-time port |
 | Macros | `Reveal.initialize({ katex: { macros } })` | KaTeX options | `meta.mathMacros`, travelling with the deck |
 | Text colour | any inline HTML | a colour control writing inline `style` | `TextStyle` + `Color` marks |
+| Repeated artwork | a theme stylesheet on `section` | a deck theme, plus Custom CSS | `meta.master`, a stack of background layers every slide inherits |
+| Deck stylesheet | `dist/theme/*.css`, applied globally | per-deck Custom CSS | `meta.themeCss`, rewritten to apply inside `.os-stage` and nowhere else |
 
 **Where reveal is followed exactly**: the document a deck renders to is the
 `<section>` list reveal expects, `renderStandaloneHTML` emits a deck reveal can
@@ -50,6 +52,17 @@ projected and show as `$\frac{a}{b}$` while being written. Both are therefore
 render-time ports (`packages/render/src/math.ts`, `highlight.ts`) that *both*
 renderers call. This is the single rule that makes "0.0000% of pixels differ"
 survive contact with new features.
+
+**Where a document cannot be trusted**: a deck's stylesheet is data, and this
+one has an application around it. `scopeThemeCss` in `packages/render` rewrites
+every selector to apply inside `.os-stage` — `:root`, `body` and
+`.reveal .slides section` all name the slide, everything else is nested inside
+it, `@import` is dropped, and a selector that insists on reaching the page
+around the canvas is dropped rather than quietly neutered. It is a pure string
+transform, not CSSOM, because `renderStandaloneHTML` runs in Node and both
+renderers must emit the same bytes. It is re-applied on every mount rather than
+trusted to have happened at import, so it cannot be bypassed by writing to the
+document directly.
 
 **What this buys, concretely**: slides.com exports a `.zip` of `index.html`, its
 custom CSS and a `lib/` folder. That is exactly the shape the importer reads.
@@ -185,7 +198,9 @@ copy/paste/duplicate through the system clipboard, so a second window and the
 rest of the desktop are in it too; a slide sidebar with drag-reordering and
 **live thumbnails** (real `StageView` renders, not screenshots); an inspector for
 geometry, appearance and per-type properties; per-slide transitions, backgrounds
-and speaker notes; rich text via TipTap; images picked, dropped or pasted as
+and speaker notes; a **slide master** — the background every slide is painted on
+unless it says otherwise, editable once for the whole deck, layer by layer — and
+the deck's own **custom CSS**; rich text via TipTap; images picked, dropped or pasted as
 files — decoded, scaled if enormous, and re-encoded on the way in, which is what
 strips the coordinates a phone writes into a photograph; fragments with a drag-to-reorder panel; auto-animate pairing across
 slides; syntax-highlighted code; **mathematics**, inline in a sentence or displayed on
@@ -367,16 +382,25 @@ size the original fitted it to, a drawn diagram with no equivalent, a LaTeX
 macro whose definition did not come along. A silent lossy import is worse than a
 loud one.
 
-Still to do: the slide master. A deck's repeated chrome — logos, a footer bar, a
-slide number — is painted by the theme stylesheet, and openslides has nowhere to
-put one yet, so those are reported as lost. That is what the theme work below
-is for.
+**The slide master comes across.** A theme paints its logos and rules by
+layering backgrounds on the section, so the importer keeps the stack as a stack
+— `meta.master`, hoisted out of whichever background most slides share, which
+turns "change the logo on seventy slides" into one edit. Slides that genuinely
+differ keep their own, and a slide that painted nothing gets an explicit `none`
+so it does not acquire chrome it never had. The theme's *text* — a footer
+caption, a slide number — arrives as locked elements read from `::before` and
+`::after`: per-slide data rather than a CSS counter, because a deck that dropped
+its hidden slides on the way here numbers its fortieth section "57".
+
+Still to do: fonts. A face the original loaded is not loaded here, so imported
+text falls back — the deck's `themeCss` is where an `@font-face` belongs, and
+nothing puts one there yet.
 
 ## What is not here yet
 
 Comments, revision history, teams and organisations above per-deck membership,
-anonymous share links, a speaker view, PDF and static-bundle export, themes,
-vertical slides, Docker Compose, CI.
+anonymous share links, a speaker view, PDF and static-bundle export, named
+themes, vertical slides, Docker Compose, CI.
 
 The seams they attach to already exist: `renderStandaloneHTML` for the offline
 bundle, three total element registries for new element types, and the deck API

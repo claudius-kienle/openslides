@@ -5,7 +5,14 @@ import type {
   PresentationHandle,
   PresentationState,
 } from '@openslides/core';
-import { ensureMathStyles, mountDeckStyles, mountEngineStyles, renderDeckHTML } from '@openslides/render';
+import type { Deck } from '@openslides/schema';
+import {
+  ensureMathStyles,
+  mountDeckStyles,
+  mountEngineStyles,
+  mountThemeStyles,
+  renderDeckHTML,
+} from '@openslides/render';
 import Reveal, { type RevealOptions } from 'reveal.js';
 import 'reveal.js/dist/reveal.css';
 import { REVEAL_OVERRIDES_CSS } from './reveal-overrides.ts';
@@ -19,8 +26,11 @@ import { REVEAL_OVERRIDES_CSS } from './reveal-overrides.ts';
  * the two renderers share coordinates, not code paths.
  */
 
-function ensureStyles(rendered: string): void {
+function ensureStyles(rendered: string, deck: Deck): void {
   mountDeckStyles();
+  // After the deck stylesheet rather than before it: this one belongs to the
+  // document, and the document has the last word on its own slides.
+  mountThemeStyles(deck.meta.themeCss);
   // Injected ahead of the deck stylesheet, so the deck's own typography beats
   // anything reveal's stylesheet asserts.
   mountEngineStyles('openslides-reveal-overrides', REVEAL_OVERRIDES_CSS);
@@ -36,7 +46,7 @@ export const revealEngine: PresentationEngine = {
     const slides = document.createElement('div');
     slides.className = 'slides';
     let rendered = renderDeckHTML(deck, { mode: 'present' });
-    ensureStyles(rendered);
+    ensureStyles(rendered, deck);
     slides.innerHTML = rendered;
     root.appendChild(slides);
     container.replaceChildren(root);

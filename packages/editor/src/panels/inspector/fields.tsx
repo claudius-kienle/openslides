@@ -1,5 +1,5 @@
 import * as Popover from '@radix-ui/react-popover';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { HexColorInput, HexColorPicker } from 'react-colorful';
 
 /**
@@ -236,4 +236,55 @@ function format(value: number | undefined): string {
 
 function clamp(value: number, min?: number, max?: number): number {
   return Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value));
+}
+
+interface ImageFieldProps {
+  label: string;
+  value: string;
+  onChange(value: string): void;
+  /** Absent when the host has nowhere to put a file; the URL box still works. */
+  upload?: (file: File) => Promise<{ src: string }>;
+}
+
+/**
+ * A picture, by URL or by choosing one.
+ *
+ * The URL box stays, because a deck imported from somewhere else arrives full
+ * of them and being able to read and correct one matters. The button is what
+ * makes the field usable by somebody who has a file rather than an address.
+ */
+export function ImageField({ label, value, onChange, upload }: ImageFieldProps) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+
+  return (
+    <>
+      <TextField label={label} value={value} placeholder="https://…" onChange={onChange} />
+      {upload && (
+        <>
+          <button type="button" disabled={busy} onClick={() => input.current?.click()}>
+            {busy ? 'Uploading…' : 'Choose a picture…'}
+          </button>
+          <input
+            ref={input}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              // Cleared first, so choosing the same file twice fires again.
+              event.target.value = '';
+              if (!file) return;
+              setBusy(true);
+              try {
+                onChange((await upload(file)).src);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          />
+        </>
+      )}
+    </>
+  );
 }

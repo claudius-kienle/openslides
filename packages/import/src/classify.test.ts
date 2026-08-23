@@ -167,3 +167,58 @@ describe("the theme's own text", () => {
     expect(report.summarise()[0]?.severity).toBe('lost');
   });
 });
+
+describe('the deck master', () => {
+  const MASTER: MeasuredSlide['computed'] = {
+    ...NO_PAINT,
+    backgroundColor: 'rgb(255, 255, 255)',
+    backgroundImage: 'url("logo.png"), url("rule.png")',
+  };
+
+  it('hoists the background most slides share, so changing it is one edit', () => {
+    const { deck } = classify(
+      measurement(
+        slide({ index: 0, computed: MASTER }),
+        slide({ index: 1, computed: MASTER }),
+        slide({ index: 2, computed: MASTER }),
+      ),
+    );
+
+    expect(deck.meta.master).toMatchObject({ type: 'layers' });
+    expect(deck.slides.every((it) => it.background === undefined)).toBe(true);
+  });
+
+  it('leaves a slide that genuinely differs with its own background', () => {
+    const { deck } = classify(
+      measurement(
+        slide({ index: 0, computed: MASTER }),
+        slide({ index: 1, computed: MASTER }),
+        slide({ index: 2, computed: { ...NO_PAINT, backgroundColor: 'rgb(0, 0, 0)' } }),
+      ),
+    );
+
+    expect(deck.slides[2]?.background).toEqual({ type: 'color', color: 'rgb(0, 0, 0)' });
+  });
+
+  it('gives a slide that painted nothing an explicit none, so it stays bare', () => {
+    // Blank now means "whatever the master says", and a title slide that had no
+    // chrome in the original must not acquire the deck's.
+    const { deck } = classify(
+      measurement(slide({ index: 0, computed: MASTER }), slide({ index: 1, computed: MASTER }), slide({ index: 2 })),
+    );
+
+    expect(deck.slides[2]?.background).toEqual({ type: 'none' });
+  });
+
+  it('hoists nothing when no two slides agree', () => {
+    const { deck } = classify(
+      measurement(
+        slide({ index: 0, computed: { ...NO_PAINT, backgroundColor: 'rgb(1, 1, 1)' } }),
+        slide({ index: 1, computed: { ...NO_PAINT, backgroundColor: 'rgb(2, 2, 2)' } }),
+      ),
+    );
+
+    expect(deck.meta.master).toBeUndefined();
+    expect(deck.slides[0]?.background).toEqual({ type: 'color', color: 'rgb(1, 1, 1)' });
+  });
+});

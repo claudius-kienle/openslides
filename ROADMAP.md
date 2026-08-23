@@ -126,8 +126,9 @@ That is the sharpest remaining limit.
       frame and measuring it — geometry lives in a deck's CSS, not its markup,
       so parsing cannot find it. Shipped: `#/import` in the library, taking a
       `.zip`, a single HTML file or pasted markup, with the pictures uploaded
-      into the deck's assets and a report of what did not survive. What is left
-      is the slide master, which waits on **Themes** below. Markdown is
+      into the deck's assets, the slide master hoisted to the deck, and a report
+      of what did not survive. What is left is carrying the deck's fonts, which
+      needs an `@font-face` written into `meta.themeCss`. Markdown is
       untouched.
 - [ ] **Share links.** A room name plus a capability token; `apps/collab`
       already checks a token on connect.
@@ -152,14 +153,14 @@ That is the sharpest remaining limit.
 
 ### Media and content
 
-- [ ] **Themes.** A named palette and type scale applied per deck, resolved in
-      `packages/render` so both renderers stay identical by construction. It is
-      also what fixes a smaller thing: a new text box takes the deck's default
-      colour, which on a dark slide background can be invisible until somebody
-      sets it by hand. Import needs it too: a deck's master — its logos, footer
-      and rules — is deck-level CSS in both reveal and slides.com, and there is
-      nowhere to put it here yet, so an imported deck arrives without its
-      chrome.
+- [~] **Themes.** Shipped: `meta.master`, the background stack every slide is
+      painted on unless it says otherwise, and `meta.themeCss`, the deck's own
+      stylesheet — slides.com's Custom CSS — rewritten by `scopeThemeCss` to
+      apply inside `.os-stage` and nowhere else. Both are edited in the
+      inspector with nothing selected. What is left is a *named* palette and
+      type scale, which is also what fixes a smaller thing: a new text box takes
+      the deck's default colour, which on a dark slide background can be
+      invisible until somebody sets it by hand.
 - [ ] **Slide masters / layouts.** Placeholder-driven new slides, so "Title and
       body" is one click rather than two text boxes and a guess.
 - [ ] **Vertical slides.** reveal supports them; the schema currently models a
@@ -219,6 +220,13 @@ in the CRDT.
 
 ### Debts worth paying
 
+- [ ] **Present opens the slide before last, occasionally.** The header's
+      Present link takes its slide from a prop that travels editor UI store →
+      effect → route state → header, so a click on a thumbnail followed
+      immediately by a click on Present can use the previous slide.
+      `tests/presenting.spec.ts` catches it about one run in six. The fix is for
+      the link to resolve the slide when it is clicked rather than to render a
+      href from lagging state.
 - [ ] **Restructure the inspector** as Google Slides' "Format options" rather
       than a flat field list, now that the format bar covers the common cases.
 - [ ] **Drop the redundant "1 selected" line** in the inspector's ARRANGE

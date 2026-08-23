@@ -92,6 +92,10 @@ function verticalAlign(valign: Style['valign']): string | undefined {
 export function slideBackgroundStyle(background: Background | undefined): StyleRecord {
   if (!background) return {};
   switch (background.type) {
+    // Painting nothing, which is different from inheriting the deck's master —
+    // that distinction is resolved before this function is reached.
+    case 'none':
+      return {};
     case 'color':
       return { background: background.color };
     case 'gradient':

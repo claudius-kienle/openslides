@@ -6,3 +6,4 @@ export * from './html.ts';
 export * from './math.ts';
 export * from './plan.ts';
 export * from './style.ts';
+export * from './theme-css.ts';

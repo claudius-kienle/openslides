@@ -3,7 +3,14 @@ import type { Element } from '@openslides/schema';
 import { useCurrentSlide, useUI } from '../../context.tsx';
 import { FragmentPanel } from '../FragmentPanel.tsx';
 import { elementInspectors } from './registry.tsx';
-import { AppearanceSection, ArrangeSection, EffectsSection, GeometrySection, SlideSection } from './sections.tsx';
+import {
+  AppearanceSection,
+  ArrangeSection,
+  DeckSection,
+  EffectsSection,
+  GeometrySection,
+  SlideSection,
+} from './sections.tsx';
 
 /**
  * The right-hand panel.
@@ -44,6 +51,10 @@ export function Inspector() {
           <>
             <SlideSection slide={slide} />
             <FragmentPanel slide={slide} />
+            {/* Below the slide's own properties, because that is the order the
+                question is usually asked in: this slide first, the deck when
+                the answer is "all of them". */}
+            <DeckSection />
           </>
         )}
       </div>

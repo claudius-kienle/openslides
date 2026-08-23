@@ -212,8 +212,15 @@ test.describe('a real deck', () => {
 
     const painted = await page
       .locator('.os-canvas .os-stage--edit')
-      .evaluate((node) => (node as HTMLElement).style.backgroundImage.split('data:').length - 1);
+      .evaluate((node) => (node as HTMLElement).style.backgroundImage.split('url(').length - 1);
     expect(painted, 'the stage paints the master layers').toBeGreaterThan(1);
+
+    // Hoisted to the deck, not copied onto seventy slides: the inspector offers
+    // one master to edit, and editing it is what moves all of them.
+    await page.locator('.os-inspector summary', { hasText: 'Deck' }).click();
+    await expect(page.getByRole('heading', { name: 'Slide master' })).toBeVisible();
+    // Its layers are there to edit, which is what "hoisted" has to mean.
+    await expect(page.getByRole('heading', { name: 'Layer 1' })).toBeVisible();
 
     // The theme's own text came across, and it cannot be dragged away.
     expect(await page.locator('.os-canvas .os-el[data-locked]').count()).toBeGreaterThan(0);

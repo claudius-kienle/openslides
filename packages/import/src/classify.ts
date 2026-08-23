@@ -3,6 +3,7 @@ import {
   createDeck,
   createElement,
   createSlide,
+  type Background,
   type Deck,
   type Element,
   type Slide,
@@ -50,7 +51,8 @@ export function classify(measurement: Measurement, options: ClassifyOptions = {}
 
   for (const warning of measurement.warnings) report.add('note', warning);
 
-  const slides = measurement.slides.map((slide) => classifySlide(slide, options, report, formulas));
+  const classified = measurement.slides.map((slide) => classifySlide(slide, options, report, formulas));
+  const { slides, master } = hoistMaster(classified, report);
 
   reportMissingMacros(formulas, macros, report);
 
@@ -64,10 +66,62 @@ export function classify(measurement: Measurement, options: ClassifyOptions = {}
         // can set one afterwards, and guessing would be inventing intent.
         transition: 'none',
         ...(macros ? { mathMacros: macros } : null),
+        ...(master ? { master } : null),
       },
       slides,
     }),
     report,
+  };
+}
+
+/**
+ * The background most slides share becomes the deck's master.
+ *
+ * Measuring gives every slide its own copy of the theme's artwork, which is
+ * true and useless: changing the logo on a seventy-slide deck would be seventy
+ * edits, so nobody would change it. Hoisting the common one makes it one edit,
+ * and the slides that genuinely differ keep theirs.
+ *
+ * A slide that painted nothing is given an explicit `none` rather than being
+ * left blank, because blank now means "whatever the master says" — and a title
+ * slide that had no chrome in the original must not acquire some here.
+ */
+function hoistMaster(
+  slides: readonly Slide[],
+  report: Report,
+): { slides: Slide[]; master?: Background } {
+  const counts = new Map<string, number>();
+  for (const slide of slides) {
+    if (!slide.background) continue;
+    const key = JSON.stringify(slide.background);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  let shared: string | undefined;
+  let most = 1;
+  for (const [key, count] of counts) {
+    if (count > most) {
+      shared = key;
+      most = count;
+    }
+  }
+
+  if (shared === undefined) return { slides: [...slides] };
+
+  report.add(
+    'note',
+    `The background ${most} slides share became the deck's master — change it once and they all follow.`,
+  );
+
+  return {
+    master: JSON.parse(shared) as Background,
+    slides: slides.map((slide) => {
+      if (JSON.stringify(slide.background) === shared) {
+        const { background: _hoisted, ...rest } = slide;
+        return rest;
+      }
+      return slide.background ? slide : { ...slide, background: { type: 'none' as const } };
+    }),
   };
 }
 

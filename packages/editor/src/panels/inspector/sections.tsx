@@ -1,5 +1,12 @@
 import type { SlidePatch } from '@openslides/core';
-import { FRAGMENT_EFFECTS, TRANSITIONS, type Element, type Slide } from '@openslides/schema';
+import {
+  FRAGMENT_EFFECTS,
+  TRANSITIONS,
+  type Background,
+  type DeckMeta,
+  type Element,
+  type Slide,
+} from '@openslides/schema';
 import {
   AlignCenterHorizontal,
   AlignCenterVertical,
@@ -14,11 +21,213 @@ import {
 } from 'lucide-react';
 import { getCommand, isAvailable, runCommand, type CommandContext, type CommandId } from '../../commands.ts';
 import { useCommandContext, useDeck, useEditor } from '../../context.tsx';
-import type { ReactNode } from 'react';
-import { ColorField, NumberField, Row, SelectField, TextField, ToggleField } from './fields.tsx';
+import { useState, type ReactNode } from 'react';
+import { ColorField, ImageField, NumberField, Row, SelectField, TextField, ToggleField } from './fields.tsx';
 import { usePatch } from './usePatch.ts';
 
 /** Sections shared by every element type. */
+
+/**
+ * A background, wherever one is set — on a slide, or on the deck as its master.
+ *
+ * One component for both, because they are the same value and the same choices;
+ * the only difference is what "unset" means, which is what `inheritLabel` says.
+ */
+function BackgroundFields({
+  value,
+  inheritLabel,
+  onChange,
+}: {
+  value: Background | undefined;
+  inheritLabel: string;
+  onChange(background: Background | undefined): void;
+}) {
+  const { host } = useEditor();
+
+  return (
+    <>
+      <SelectField
+        label="Type"
+        value={value?.type}
+        placeholder={inheritLabel}
+        options={[
+          { value: 'none', label: 'None' },
+          { value: 'color', label: 'Colour' },
+          { value: 'gradient', label: 'Gradient' },
+          { value: 'image', label: 'Image' },
+          // Offered only where one already exists: a stack of layers comes from
+          // an imported theme and there is nothing to build the first one from.
+          ...(value?.type === 'layers' ? [{ value: 'layers' as const, label: 'Layers' }] : []),
+        ]}
+        onChange={(type) => {
+          if (!type) return onChange(undefined);
+          if (type === 'none') return onChange({ type: 'none' });
+          if (type === 'color') return onChange({ type: 'color', color: '#111827' });
+          if (type === 'gradient')
+            return onChange({ type: 'gradient', gradient: 'linear-gradient(135deg,#1e1b4b,#0f172a)' });
+          if (type === 'image') return onChange({ type: 'image', src: '', size: 'cover' });
+        }}
+      />
+
+      {value?.type === 'color' && (
+        <ColorField
+          label="Colour"
+          value={value.color}
+          allowNone={false}
+          onChange={(color) => color && onChange({ type: 'color', color })}
+        />
+      )}
+
+      {value?.type === 'gradient' && (
+        <TextField
+          label="CSS"
+          value={value.gradient}
+          onChange={(gradient) => onChange({ type: 'gradient', gradient })}
+        />
+      )}
+
+      {value?.type === 'image' && (
+        <ImageField
+          label="URL"
+          value={value.src}
+          upload={host.uploadImage}
+          onChange={(src) => onChange({ type: 'image', src, size: value.size ?? 'cover' })}
+        />
+      )}
+
+      {value?.type === 'layers' && <LayerFields value={value} onChange={onChange} />}
+    </>
+  );
+}
+
+/**
+ * The stack a slide master is made of, one layer at a time.
+ *
+ * A theme's artwork comes in as several pictures with their own places and
+ * sizes, and until this existed the only way to change a logo on seventy slides
+ * was to not change it. The size and position boxes take CSS because that is
+ * what they are — `180px auto`, `right 30px bottom 20px` — and rendering them
+ * as anything else would be inventing a second vocabulary for the same thing.
+ */
+function LayerFields({
+  value,
+  onChange,
+}: {
+  value: Extract<Background, { type: 'layers' }>;
+  onChange(background: Background): void;
+}) {
+  const { host } = useEditor();
+  const write = (layers: Extract<Background, { type: 'layers' }>['layers']) =>
+    onChange({ ...value, layers });
+
+  return (
+    <>
+      {value.layers.map((layer, index) => {
+        const set = (patch: Partial<(typeof value.layers)[number]>) =>
+          write(value.layers.map((it, at) => (at === index ? { ...it, ...patch } : it)));
+
+        return (
+          <div key={index} className="os-layer">
+            {/* The first layer paints on top, as in CSS. */}
+            <h4>Layer {index + 1}</h4>
+            <ImageField
+              label="Picture"
+              value={layer.src}
+              upload={host.uploadImage}
+              onChange={(src) => set({ src })}
+            />
+            <Row>
+              <TextField
+                label="Size"
+                value={layer.size}
+                placeholder="auto"
+                onChange={(size) => set({ size })}
+              />
+              <TextField
+                label="Place"
+                value={layer.position}
+                placeholder="0% 0%"
+                onChange={(position) => set({ position })}
+              />
+            </Row>
+            <button type="button" onClick={() => write(value.layers.filter((_, at) => at !== index))}>
+              Remove layer
+            </button>
+          </div>
+        );
+      })}
+      <button type="button" onClick={() => write([...value.layers, { src: '' }])}>
+        Add a layer
+      </button>
+    </>
+  );
+}
+
+/**
+ * The deck, rather than the slide in front of you.
+ *
+ * Two things live here because both are answers to "how does this deck look",
+ * and both used to be answerable only by editing seventy slides or by not
+ * answering at all: the master every slide is painted on, and the deck's own
+ * stylesheet — what slides.com calls Custom CSS and reveal.js calls a theme.
+ */
+export function DeckSection() {
+  const [open, setOpen] = useState(false);
+
+  /*
+   * Folded away, and its contents not built until it is opened.
+   *
+   * This panel is what the inspector shows whenever nothing is selected, which
+   * is most of the time — and a master and a stylesheet are not per-selection
+   * questions. Building them on every deselection also made the editor
+   * measurably slower to settle, which showed up as `tests/presenting.spec.ts`
+   * catching a stale slide between a click and the Present link that follows it.
+   */
+  return (
+    <details className="os-section os-details" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Deck</summary>
+      {open && <DeckFields />}
+    </details>
+  );
+}
+
+function DeckFields() {
+  const { store } = useEditor();
+  const deck = useDeck();
+
+  const patchMeta = (patch: Partial<Omit<DeckMeta, 'version'>>, coalesceKey?: string) =>
+    store.apply([{ kind: 'meta.patch', patch }], coalesceKey ? { coalesceKey } : undefined);
+
+  return (
+    <>
+      <h4>Slide master</h4>
+      <BackgroundFields
+        value={deck.meta.master}
+        inheritLabel="None"
+        /* A deck's master has nothing above it to inherit from, so "unset" and
+           "paint nothing" are the same answer; keep the field a value. */
+        onChange={(master) => patchMeta({ master: master ?? { type: 'none' } })}
+      />
+      <p className="os-hint">What every slide is painted on unless it sets its own.</p>
+
+      <h4>Custom CSS</h4>
+      <textarea
+        className="os-textarea"
+        rows={8}
+        spellCheck={false}
+        value={deck.meta.themeCss ?? ''}
+        placeholder={'h2 { letter-spacing: -0.02em }'}
+        /* Typing a stylesheet should not leave one undo step per keystroke, for
+           the same reason typing speaker notes does not. */
+        onChange={(event) => patchMeta({ themeCss: event.target.value }, 'deck:themeCss')}
+      />
+      <p className="os-hint">
+        The deck's own stylesheet. Every rule is rewritten to apply inside a slide, so a theme can
+        restyle its own slides and nothing else.
+      </p>
+    </>
+  );
+}
 
 export function GeometrySection({ element }: { element: Element }) {
   const { patch } = usePatch();
@@ -268,60 +477,14 @@ export function SlideSection({ slide }: { slide: Slide }) {
 
       <section className="os-section">
         <h3>Background</h3>
-        <SelectField
-          label="Type"
-          value={slide.background?.type}
-          placeholder="None"
-          options={[
-            { value: 'color', label: 'Colour' },
-            { value: 'gradient', label: 'Gradient' },
-            { value: 'image', label: 'Image' },
-            // Offered only where one already exists: a stack of layers comes
-            // from an imported theme, and there is nothing to build one from
-            // here. Picking anything else replaces it, which is a real choice.
-            ...(slide.background?.type === 'layers'
-              ? [{ value: 'layers', label: 'Master artwork' }]
-              : []),
-          ]}
-          onChange={(type) => {
-            if (!type) return patch({ background: undefined });
-            if (type === 'layers') return;
-            if (type === 'color') return patch({ background: { type: 'color', color: '#111827' } });
-            if (type === 'gradient')
-              return patch({
-                background: { type: 'gradient', gradient: 'linear-gradient(135deg,#1e1b4b,#0f172a)' },
-              });
-            return patch({ background: { type: 'image', src: '', size: 'cover' } });
-          }}
+        <BackgroundFields
+          value={slide.background}
+          /* Nothing set means the deck's master shows through, which is a
+             different thing from painting nothing — so both are offered. With
+             no master to show through, saying so would be a lie. */
+          inheritLabel={deck.meta.master ? 'From the slide master' : 'None'}
+          onChange={(background) => patch({ background })}
         />
-        {slide.background?.type === 'color' && (
-          <ColorField
-            label="Colour"
-            value={slide.background.color}
-            allowNone={false}
-            onChange={(color) => color && patch({ background: { type: 'color', color } })}
-          />
-        )}
-        {slide.background?.type === 'gradient' && (
-          <TextField
-            label="CSS"
-            value={slide.background.gradient}
-            onChange={(gradient) => patch({ background: { type: 'gradient', gradient } })}
-          />
-        )}
-        {slide.background?.type === 'image' && (
-          <TextField
-            label="URL"
-            value={slide.background.src}
-            onChange={(src) => patch({ background: { type: 'image', src, size: 'cover' } })}
-          />
-        )}
-        {slide.background?.type === 'layers' && (
-          <p className="os-hint">
-            {slide.background.layers.length} layers from the deck this was imported from. Changing the
-            type above replaces them.
-          </p>
-        )}
       </section>
 
       <section className="os-section">

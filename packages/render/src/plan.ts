@@ -94,7 +94,9 @@ export function planSlide(slide: Slide, deck: Deck, options: RenderOptions): Sli
       style: {
         width: deck.meta.width,
         height: deck.meta.height,
-        ...slideBackgroundStyle(slide.background),
+        // The deck's master is what a slide is painted on unless it says
+        // otherwise, and `{ type: 'none' }` is how it says otherwise.
+        ...slideBackgroundStyle(slide.background ?? deck.meta.master),
       },
       attrs: {},
     },

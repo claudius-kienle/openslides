@@ -1,5 +1,5 @@
 import type { DeckStore, ImageUploader, PeerUser } from '@openslides/core';
-import { ensureMathStyles, mountDeckStyles } from '@openslides/render';
+import { ensureMathStyles, mountDeckStyles, mountThemeStyles } from '@openslides/render';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Canvas, type CanvasProps } from './Canvas.tsx';
@@ -114,6 +114,7 @@ export function DeckEditor({
         <Tooltip.Provider delayDuration={350} skipDelayDuration={200}>
           <div className={`os-editor${className ? ` ${className}` : ''}`}>
             <SlideBootstrap />
+            <ThemeStyles />
             <CurrentSlideReporter onChange={onCurrentSlideChange} />
             <EditorHotkeys />
             <PresencePublisher user={user} />
@@ -170,6 +171,24 @@ function EditorBody({
 }
 
 /** Opens the first slide once the document has loaded. */
+/**
+ * The deck's own stylesheet, kept in step with the document.
+ *
+ * Mounted from a component of its own rather than from `DeckEditor`, which
+ * would have to subscribe to the whole document to see a theme change and would
+ * then re-render the entire editor on every keystroke anybody types. This one
+ * renders nothing, so re-rendering it costs nothing.
+ *
+ * The thumbnails are in the same document and are styled by it too.
+ */
+function ThemeStyles() {
+  const themeCss = useDeck().meta.themeCss;
+  useEffect(() => {
+    mountThemeStyles(themeCss);
+  }, [themeCss]);
+  return null;
+}
+
 function SlideBootstrap() {
   const deck = useDeck();
   const { ui } = useEditor();

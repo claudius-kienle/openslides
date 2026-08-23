@@ -4,6 +4,7 @@ import { KATEX_CSS } from './katex-css.ts';
 import { escapeHtml } from './elements/index.ts';
 import { planDeck, type BoxPlan, type ElementPlan, type RenderOptions, type SlidePlan } from './plan.ts';
 import { cssText } from './style.ts';
+import { scopeThemeCss } from './theme-css.ts';
 
 /**
  * Plan → HTML string. The only thing this file decides is punctuation; every
@@ -69,6 +70,10 @@ export function renderStandaloneHTML(deck: Deck, options: StandaloneOptions): st
   // KaTeX's faces are embedded in that string, so the export stays a folder
   // that opens from a file:// URL with nothing else beside it.
   const mathCss = needsMathStyles(slides) ? `<style>${KATEX_CSS}</style>` : '';
+  // The deck's own stylesheet, last, so it wins — and scoped here as it is
+  // scoped in the browser, by the same function, so an exported deck and an
+  // edited one cannot disagree about what a theme is allowed to reach.
+  const themeCss = deck.meta.themeCss ? `<style>${scopeThemeCss(deck.meta.themeCss)}</style>` : '';
 
   return `<!doctype html>
 <html lang="en">
@@ -80,6 +85,7 @@ export function renderStandaloneHTML(deck: Deck, options: StandaloneOptions): st
 <style>${extraCss}</style>
 ${mathCss}
 <style>${DECK_CSS}</style>
+${themeCss}
 </head>
 <body>
 <div class="reveal"><div class="slides">${slides}</div></div>

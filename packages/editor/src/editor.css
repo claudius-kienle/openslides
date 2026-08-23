@@ -724,3 +724,34 @@
   color: var(--os-muted);
 }
 .os-slides__add:hover { color: var(--os-text); }
+
+/* A slide master's layers: each one is a small group of fields, and the rule
+   between them is what keeps "Layer 2" from reading as more of Layer 1. */
+.os-layer {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--os-line);
+}
+.os-layer h4 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--os-muted);
+}
+
+/* The deck's own settings: shown whenever nothing is selected, which is most of
+   the time, so it is folded away rather than filling the panel. */
+.os-details > summary {
+  cursor: default;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--os-muted);
+}
+.os-details h4 {
+  margin: 12px 0 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--os-muted);
+}

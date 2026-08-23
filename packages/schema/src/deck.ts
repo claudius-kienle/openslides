@@ -208,6 +208,15 @@ const BackgroundValueSchema = z
   .refine((value) => /^[\w\s.,%+\-()/]*$/.test(value), 'not a background keyword or length');
 
 export const BackgroundSchema = z.discriminatedUnion('type', [
+  /**
+   * Painted nothing, deliberately.
+   *
+   * Distinct from having no background at all, which means "whatever the deck's
+   * master says": a title slide that wants none of the theme's furniture has to
+   * be able to say so, and leaving the field out would give it the furniture
+   * back.
+   */
+  z.object({ type: z.literal('none') }),
   z.object({ type: z.literal('color'), color: z.string() }),
   z.object({ type: z.literal('gradient'), gradient: z.string() }),
   z.object({
@@ -304,6 +313,25 @@ export const DeckMetaSchema = z.object({
    * `version` does not move.
    */
   mathMacros: z.record(z.string(), z.string()).optional(),
+  /**
+   * What every slide is painted on unless it says otherwise — the deck's slide
+   * master. A slide's own `background` wins, and `{ type: 'none' }` is how a
+   * slide opts out of the master rather than inheriting it.
+   *
+   * Deck-level because that is what makes it a master: an imported deck of
+   * seventy slides has one logo, and changing it should be one edit.
+   */
+  master: BackgroundSchema.optional(),
+  /**
+   * The deck's own stylesheet — what slides.com calls Custom CSS and reveal.js
+   * calls a theme.
+   *
+   * It is scoped to `.os-stage` before it is mounted, in `packages/render`, so
+   * that a deck cannot restyle the application around its own canvas. That
+   * rescoping is a guarantee both renderers have to make identically, which is
+   * why it lives beside them rather than at the point of import.
+   */
+  themeCss: z.string().max(256_000).optional(),
 });
 export type DeckMeta = z.infer<typeof DeckMetaSchema>;
 

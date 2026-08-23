@@ -1,4 +1,5 @@
 import { DECK_CSS } from './deck-css.ts';
+import { scopeThemeCss } from './theme-css.ts';
 
 /**
  * Puts the deck stylesheet into a document.
@@ -59,4 +60,42 @@ export function mountEngineStyles(id: string, css: string, root: Document = docu
   style.textContent = css;
   root.head.insertBefore(style, mountDeckStyles(root));
   return style;
+}
+
+/**
+ * The deck's own stylesheet, mounted after `deck.css` so it can win.
+ *
+ * Unlike the two above this is *document state*, not a constant: a deck's theme
+ * changes while somebody is editing it, and a collaborator's change to it has
+ * to land here too. So it updates in place rather than returning early, and
+ * passing an empty theme removes it — which is what makes switching decks in
+ * one document safe.
+ *
+ * `scopeThemeCss` is applied here, at the last possible moment, rather than
+ * trusted to have been applied at the point of import. It is idempotent, and a
+ * guarantee that is re-made on every render is one that cannot be bypassed by
+ * writing to the document directly.
+ */
+export const THEME_STYLE_ID = 'openslides-theme-css';
+
+export function mountThemeStyles(css: string | undefined, root: Document = document): void {
+  const scoped = css ? scopeThemeCss(css) : '';
+  const existing = root.getElementById(THEME_STYLE_ID);
+
+  if (!scoped) {
+    existing?.remove();
+    return;
+  }
+
+  if (existing instanceof HTMLStyleElement) {
+    if (existing.textContent !== scoped) existing.textContent = scoped;
+    return;
+  }
+
+  const style = root.createElement('style');
+  style.id = THEME_STYLE_ID;
+  style.textContent = scoped;
+  // After the deck stylesheet: `mountDeckStyles` is idempotent, so this both
+  // guarantees `deck.css` is present and gives the theme the last word.
+  mountDeckStyles(root).after(style);
 }
