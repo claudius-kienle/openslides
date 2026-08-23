@@ -3,6 +3,7 @@ import { ChevronDown, MonitorPlay, Plus, Share2, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type DeckSummary } from '../api.ts';
 import { signOut } from '../auth-client.ts';
+import { Logo } from '../Logo.tsx';
 import { useRequiredSession } from '../session.ts';
 import { ShareDialog } from './ShareDialog.tsx';
 
@@ -42,7 +43,7 @@ export function DecksRoute() {
   return (
     <div className="h-full overflow-auto bg-[#0b0d12]">
       <header className="flex items-center gap-3 border-b border-[#1e2430] bg-[#0f1117] px-4 py-2">
-        <span className="text-sm font-semibold text-slate-200">openslides</span>
+        <Logo size={22} className="text-sm text-slate-200" />
         <div className="flex-1" />
         <AccountMenu email={user.email} name={user.name ?? undefined} />
       </header>

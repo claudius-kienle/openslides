@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { sendSignInLink, useSession } from '../auth-client.ts';
+import { Logo } from '../Logo.tsx';
 import { nextAfterSignIn } from '../session.ts';
 
 /**
@@ -39,7 +40,9 @@ export function SignInRoute() {
   return (
     <div className="grid h-full place-items-center bg-[#0b0d12] px-4">
       <div className="w-full max-w-sm">
-        <h1 className="text-center text-2xl font-semibold text-slate-100">openslides</h1>
+        <h1 className="flex justify-center text-2xl font-semibold text-slate-100">
+          <Logo size={32} className="gap-2.5" />
+        </h1>
         <p className="mt-2 text-center text-sm text-slate-500">
           Collaborative decks that present with reveal.js.
         </p>

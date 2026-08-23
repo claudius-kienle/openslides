@@ -1,6 +1,7 @@
 import { ArrowRight, Github } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSession } from '../auth-client.ts';
+import { Logo, Wordmark } from '../Logo.tsx';
 
 /**
  * The front door.
@@ -38,7 +39,7 @@ export function LandingRoute() {
   return (
     <div className="h-full overflow-auto bg-[#0b0d12] text-slate-200">
       <header className="mx-auto flex w-full max-w-5xl items-center gap-3 px-6 py-5">
-        <span className="text-sm font-semibold">openslides</span>
+        <Logo size={24} className="text-base" />
         <div className="flex-1" />
         <a
           href="#/signin"
@@ -91,7 +92,9 @@ export function LandingRoute() {
       </main>
 
       <footer className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#1e2430] px-6 py-6 text-xs text-slate-500">
-        <span>openslides — AGPL-3.0</span>
+        <span>
+          <Wordmark /> — AGPL-3.0
+        </span>
         <a
           className="flex items-center gap-1.5 hover:text-slate-300"
           href="https://github.com/"

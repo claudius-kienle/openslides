@@ -2,6 +2,7 @@ import type { DeckStore } from '@openslides/core';
 import { CloudOff, Eye, MonitorPlay, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, type DeckRole } from '../api.ts';
+import { Logo } from '../Logo.tsx';
 import { AccountMenu } from './DecksRoute.tsx';
 import { ShareDialog } from './ShareDialog.tsx';
 
@@ -58,8 +59,8 @@ export function EditorHeader({
 
   return (
     <header className="flex flex-none items-center gap-3 border-b border-[#1e2430] bg-[#0f1117] px-3 py-1.5">
-      <a href="#/decks" className="select-none text-sm font-semibold text-slate-200 hover:text-white">
-        openslides
+      <a href="#/decks" className="text-sm text-slate-200 hover:text-white">
+        <Logo size={22} />
       </a>
 
       <DeckTitle

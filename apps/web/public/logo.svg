@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="openslides">
+  <title>openslides</title>
+  <!--
+    A slide seen from its edge, with the rest of the deck stacked behind it.
+
+    Traced from docs/banner.jpg, which is where the mark came from: every edge
+    here is a least-squares fit of the pixels along it, which is why nothing is
+    quite level — the whole mark is drawn in perspective, and each shape leans
+    by an amount that depends on how far across it sits.
+
+    Two details the banner would lose if this were eyeballed. The slide's face
+    is painted white rather than left transparent, which is what keeps its
+    contents legible when the icon lands on a dark tab strip. And the two cards
+    behind are rounded only on the right: they are the edges of slides the one
+    in front is covering, so the covered side is cut square.
+  -->
+  <defs>
+    <linearGradient id="os-edge" gradientUnits="userSpaceOnUse" x1="14" y1="138.06" x2="384.05" y2="473.14">
+      <stop offset="0" stop-color="#9E47F6" />
+      <stop offset="1" stop-color="#1E30D3" />
+    </linearGradient>
+    <linearGradient id="os-block" gradientUnits="userSpaceOnUse" x1="67.03" y1="204.63" x2="158.41" y2="319.7">
+      <stop offset="0" stop-color="#BC8EFA" />
+      <stop offset="1" stop-color="#9C85F4" />
+    </linearGradient>
+    <linearGradient id="os-lines" gradientUnits="userSpaceOnUse" x1="183.23" y1="202.37" x2="294.92" y2="314.06">
+      <stop offset="0" stop-color="#9A79F7" />
+      <stop offset="1" stop-color="#9384F1" />
+    </linearGradient>
+    <linearGradient id="os-next" gradientUnits="userSpaceOnUse" x1="391.95" y1="89.55" x2="391.95" y2="414.47">
+      <stop offset="0" stop-color="#AE92F6" />
+      <stop offset="1" stop-color="#7E7FEC" />
+    </linearGradient>
+    <linearGradient id="os-last" gradientUnits="userSpaceOnUse" x1="450.62" y1="117.76" x2="450.62" y2="382.88">
+      <stop offset="0" stop-color="#D4C9F8" />
+      <stop offset="1" stop-color="#C6C6F5" />
+    </linearGradient>
+  </defs>
+
+  <!-- the rest of the deck, receding -->
+  <path fill="url(#os-last)" d="M450.62 122.88L478.22 116.45Q498 111.84 498 132.14L498 366.43Q498 386.74 477.98 383.35L450.62 378.72Z" />
+  <path fill="url(#os-next)" d="M391.95 94.78L422.89 87.97Q442.72 83.6 442.72 103.9L442.72 397.06Q442.72 417.37 422.76 413.62L391.95 407.82Z" />
+
+  <!-- the slide in front: its face, then its edge as one path with a hole -->
+  <path fill="#ffffff" d="M39.95 191.25Q39.95 176.58 54.31 173.58L331.33 115.78Q345.69 112.79 345.69 127.45L345.69 390.33Q345.69 404.99 331.29 402.21L54.35 348.74Q39.95 345.96 39.95 331.3Z" />
+  <path fill="url(#os-edge)" fill-rule="evenodd" d="M14 160.18Q14 139.87 33.61 134.61L364.44 45.87Q384.05 40.61 384.05 60.92L384.05 451.08Q384.05 471.39 364.32 466.57L33.73 385.75Q14 380.92 14 360.62ZM39.95 191.25Q39.95 176.58 54.31 173.58L331.33 115.78Q345.69 112.79 345.69 127.45L345.69 390.33Q345.69 404.99 331.29 402.21L54.35 348.74Q39.95 345.96 39.95 331.3Z" />
+
+  <!-- what is on the slide -->
+  <path fill="url(#os-block)" d="M67.03 220.69Q67.03 209.4 78.22 207.98L147.22 199.17Q158.41 197.75 158.41 209.03L158.41 311.98Q158.41 323.26 147.21 321.93L78.23 313.73Q67.03 312.4 67.03 301.12Z" />
+  <g fill="url(#os-lines)">
+    <path d="M183.23 216.06Q183.23 209.29 189.96 208.57L288.19 197.98Q294.92 197.26 294.92 204.03L294.92 213.02Q294.92 219.79 288.17 220.32L189.98 228.03Q183.23 228.56 183.23 221.79Z" />
+    <path d="M183.23 256.02Q183.23 249.25 190 249.03L288.16 245.77Q294.92 245.55 294.92 252.32L294.92 261.04Q294.92 267.81 288.15 267.81L190 267.81Q183.23 267.81 183.23 261.04Z" />
+    <path d="M183.23 296.09Q183.23 289.32 189.99 289.6L236.26 291.55Q243.03 291.84 243.03 298.61L243.03 306.47Q243.03 313.24 236.28 312.7L189.98 309.03Q183.23 308.49 183.23 301.72Z" />
+  </g>
+</svg>

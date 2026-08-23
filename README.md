@@ -104,6 +104,15 @@ No package imports from one below it in that list; that rule is encoded in each
 `package.json`'s dependencies, so a violation shows up as a missing dependency
 rather than a lint warning.
 
+**The mark is one file.** `apps/web/public/logo.svg` is the logo from the banner
+above, traced — every edge in it is a least-squares fit of the pixels along that
+edge, because the drawing is in perspective and nothing in it is level. It is
+the tab icon, it is what the header draws, and `apps/web/scripts/icons.mjs`
+generates every raster beside it — `favicon.ico`, the touch and launcher icons,
+the link-preview card — from it and the banner. Those are committed rather than
+built: the browser wants them before any bundle runs. Run `pnpm icons` in
+`apps/web` after changing the mark.
+
 ### The four seams
 
 | Seam | Interface we own | Today's adapter | Cost to replace |
