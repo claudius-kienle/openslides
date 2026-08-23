@@ -13,6 +13,7 @@
   "dependencies": {
     "@openslides/core": "workspace:*",
     "@openslides/editor": "workspace:*",
+    "@openslides/import": "workspace:*",
     "@openslides/present": "workspace:*",
     "@openslides/render": "workspace:*",
     "@openslides/schema": "workspace:*",

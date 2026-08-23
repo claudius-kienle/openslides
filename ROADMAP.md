@@ -97,6 +97,18 @@ written, it can be written by several people at once, and it can be presented.
       `tests/images.spec.ts` drops a picture, presents it, and watches a
       stranger fail to fetch it
 
+### Maths
+
+- [x] LaTeX as a first-class part of the document: `InlineMath` and `BlockMath`
+      in `packages/richtext`, the split slides.com settled on
+- [x] A `MathRenderer` port both renderers call, so a formula is identical in
+      the canvas and the presentation — reveal's own maths plugin rejected for
+      the reason its highlight plugin already was
+- [x] `meta.mathMacros`: a deck's private preamble travels with the deck
+- [x] KaTeX's stylesheet scoped to `.os-stage` with its faces embedded, so a
+      standalone export still opens from `file://` — and loaded lazily, so a
+      deck with no formulas never downloads 364 kB of them
+
 ## Next
 
 ### Getting a deck out of the browser
@@ -110,8 +122,11 @@ That is the sharpest remaining limit.
 - [ ] **Static bundle export.** Same entry point, plus `deck.css` and assets
       inlined — a folder that opens offline with no server. Uploaded images are
       server URLs, so this now has files to copy as well as CSS to inline.
-- [ ] **Import.** Markdown and existing reveal HTML into `DeckOp[]`. Anything
-      that produces ops needs no new document concepts.
+- [~] **Import.** Existing reveal HTML, by rendering the deck in a sandboxed
+      frame and measuring it — geometry lives in a deck's CSS, not its markup,
+      so parsing cannot find it. Working behind `#/import-probe`; what is left
+      is uploading images into the deck's assets, the slide master, and an entry
+      point in the library. Markdown is untouched.
 - [ ] **Share links.** A room name plus a capability token; `apps/collab`
       already checks a token on connect.
 
@@ -139,7 +154,10 @@ That is the sharpest remaining limit.
       `packages/render` so both renderers stay identical by construction. It is
       also what fixes a smaller thing: a new text box takes the deck's default
       colour, which on a dark slide background can be invisible until somebody
-      sets it by hand.
+      sets it by hand. Import needs it too: a deck's master — its logos, footer
+      and rules — is deck-level CSS in both reveal and slides.com, and there is
+      nowhere to put it here yet, so an imported deck arrives without its
+      chrome.
 - [ ] **Slide masters / layouts.** Placeholder-driven new slides, so "Title and
       body" is one click rather than two text boxes and a guess.
 - [ ] **Vertical slides.** reveal supports them; the schema currently models a

@@ -25,6 +25,35 @@ builds a slide without touching the mouse, `tests/presenting.spec.ts` presents
 from the slide the editor was on, and `tests/images.spec.ts` drops a picture onto
 a slide, presents it, and watches a stranger holding its URL get a 404.
 
+## Compatibility is a feature
+
+openslides presents *through* reveal.js, and it is an open-source alternative to
+slides.com. Both of those are commitments rather than descriptions: where a
+question has already been answered well by either, the answer is copied rather
+than reinvented, and where they disagree with this codebase's own rules, the
+disagreement is written down.
+
+| | reveal.js | slides.com | here |
+| --- | --- | --- | --- |
+| Maths | `RevealMath.KaTeX`, `$…$` in the markup | a Math block **and** inline maths in text | inline and block KaTeX nodes, drawn by a render-time port |
+| Macros | `Reveal.initialize({ katex: { macros } })` | KaTeX options | `meta.mathMacros`, travelling with the deck |
+| Text colour | any inline HTML | a colour control writing inline `style` | `TextStyle` + `Color` marks |
+
+**Where reveal is followed exactly**: the document a deck renders to is the
+`<section>` list reveal expects, `renderStandaloneHTML` emits a deck reveal can
+run on its own, and the parity test exists to keep the editor honest about it.
+
+**Where it deliberately is not**: reveal's *plugins* are rejected on principle.
+`RevealMath.KaTeX` and reveal's highlight plugin both run on `Reveal.ready`, so
+they style the presentation and not the editor — a formula would render when
+projected and show as `$\frac{a}{b}$` while being written. Both are therefore
+render-time ports (`packages/render/src/math.ts`, `highlight.ts`) that *both*
+renderers call. This is the single rule that makes "0.0000% of pixels differ"
+survive contact with new features.
+
+**What this buys, concretely**: slides.com exports a `.zip` of `index.html`, its
+custom CSS and a `lib/` folder. That is exactly the shape the importer reads.
+
 ## Running it
 
 Everything goes through [pixi](https://pixi.sh), which provides Node and pnpm:
@@ -126,6 +155,7 @@ built: the browser wants them before any bundle runs. Run `pnpm icons` in
 | Mail | `Mailer` (`apps/collab/src/mail.ts`) | nodemailer over SMTP | one function |
 | Image storage | `ImageUploader` (`packages/core/src/ports/assets.ts`) | `apps/collab/src/assets.ts` — sharp, per deck on disk | one function |
 | Syntax highlighting | `Highlighter` (`packages/render/src/highlight.ts`) | highlight.js | one adapter |
+| Mathematics | `MathRenderer` (`packages/render/src/math.ts`) | KaTeX, and TipTap's nodes in `packages/richtext` | one adapter |
 | Direct manipulation | `<TransformLayer>`, `<MarqueeLayer>` | react-moveable, react-selecto | two components |
 
 **`DeckStore`** is the important one. Reads are plain-JSON snapshots, writes are
@@ -158,7 +188,9 @@ geometry, appearance and per-type properties; per-slide transitions, backgrounds
 and speaker notes; rich text via TipTap; images picked, dropped or pasted as
 files — decoded, scaled if enormous, and re-encoded on the way in, which is what
 strips the coordinates a phone writes into a photograph; fragments with a drag-to-reorder panel; auto-animate pairing across
-slides; syntax-highlighted code; a canvas that zooms, scrolls and pans; and, in a
+slides; syntax-highlighted code; **mathematics**, inline in a sentence or displayed on
+its own line, written as LaTeX and drawn by KaTeX in the canvas and the
+presentation from the same call; a canvas that zooms, scrolls and pans; and, in a
 shared room, collaborators' avatars, their selections and their cursors.
 
 **It can be driven from the keyboard.** `T` makes a text box that is already
@@ -205,6 +237,18 @@ of it is worth having. What Radix does not bring is styling, which matters here:
 `packages/editor` ships plain CSS so that embedding it does not oblige the host
 to run a particular stylesheet toolchain. That rules out Tailwind-based component
 kits for the editor itself, whatever they do for the shell around it.
+
+**Maths is stored as LaTeX and drawn twice from one call.** A formula is a node
+in the rich-text schema carrying its source and nothing else —
+`<span data-latex="x^2" data-type="inline-math">`. TipTap draws it with KaTeX
+while a text box is being edited; everywhere else `packages/render` draws it,
+through the `MathRenderer` port, from the same string. The document therefore
+never holds rendered markup, which is what keeps an author's own notation
+intact and what lets the same deck re-render at a different size. A deck's
+private preamble is deck data — `meta.mathMacros` — because a shorthand belongs
+to the document that uses it, not to the product; expanding macros on the way
+in would silently rewrite what somebody wrote. If KaTeX is unavailable, or the
+source will not parse, the LaTeX is shown in red rather than lost.
 
 **Highlighting is part of rendering, not a reveal plugin.** reveal's highlight.js
 plugin would style code in present mode only — exactly the drift the parity test
@@ -282,11 +326,47 @@ local copy instead of bouncing you to a sign-in page that cannot answer. The
 header says `Offline` while that is what is happening. It is not a security
 decision: the socket is what enforces a role, and the socket is not connected.
 
+## Importing an existing deck
+
+Half-built, and behind a development-only route — `#/import-probe`, which takes
+a folder or a `.zip` and previews the result. It is not yet in the library.
+
+**The idea it rests on:** a reveal deck keeps its geometry in CSS, not in
+markup. In the deck this was built against, only 114 boxes across 109 slides
+carry inline coordinates; everything else is placed by rules like
+`section > h2 { position: absolute; left: calc(var(--title-x) + …) }`. A markup
+parser sees `<h2>Administrative</h2>` and learns nothing. So the importer
+renders the deck in a browser and measures it — which is general, works on a
+theme nobody here has seen, and means what was measured is what gets stored.
+It is also more than slides.com's own importer manages, which "inspects the
+markup" and leaves you to paste the CSS and re-upload the images by hand.
+
+**The deck runs on an opaque origin.** It is a stranger's JavaScript, and
+`apps/collab/src/assets.ts` already refuses SVG uploads for a smaller version of
+the same risk. The measuring frame is therefore `sandbox="allow-scripts"`
+*without* `allow-same-origin`, so it cannot reach the session cookie or this
+document — which means the parent cannot read it either, so the measuring
+happens inside and returns over `postMessage`, and every asset is inlined as a
+`data:` URI because `blob:` URLs do not cross an opaque origin.
+
+The probe that runs in there is a dumb DOM walker: it posts JSON and makes no
+decisions. Everything else — what becomes an element, what its style is, what
+cannot be represented — is plain TypeScript in `packages/import/src/classify.ts`,
+where a recorded measurement is a unit-test fixture and no browser is needed.
+
+Imported text goes through `normaliseHTML`, which round-trips it through the
+document's own ProseMirror schema. That is a whitelist rather than a filter, so
+a `<script>`, an `onerror` or a `javascript:` href does not survive it — which
+is what lets `packages/render` keep writing `el.html` out unescaped.
+
+Still to do: uploading images into the deck's assets, the slide master, and a
+way in from the library rather than a development route.
+
 ## What is not here yet
 
 Comments, revision history, teams and organisations above per-deck membership,
-anonymous share links, a speaker view, PDF and static-bundle export, import,
-themes, vertical slides, Docker Compose, CI.
+anonymous share links, a speaker view, PDF and static-bundle export, themes,
+vertical slides, Docker Compose, CI.
 
 The seams they attach to already exist: `renderStandaloneHTML` for the offline
 bundle, three total element registries for new element types, and the deck API

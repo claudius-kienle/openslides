@@ -1,0 +1,22 @@
+{
+  "name": "@openslides/import",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@openslides/render": "workspace:*",
+    "@openslides/richtext": "workspace:*",
+    "@openslides/schema": "workspace:*",
+    "fflate": "^0.8.2"
+  },
+  "devDependencies": {
+    "happy-dom": "^20.11.6",
+    "vitest": "^3.2.4"
+  }
+}

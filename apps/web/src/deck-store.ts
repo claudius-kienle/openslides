@@ -1,5 +1,5 @@
 import type { DeckStore } from '@openslides/core';
-import { createEmptyDeck, createFixtureDeck } from '@openslides/schema';
+import { createEmptyDeck, createFixtureDeck, type Deck } from '@openslides/schema';
 import { createYjsDeckStore } from '@openslides/store-yjs';
 
 /**
@@ -25,6 +25,12 @@ export interface CreateStoreOptions {
   persistenceKey?: string;
   /** Start from a blank deck instead of the parity fixture. */
   empty?: boolean;
+  /**
+   * A document to seed from, when one has been prepared elsewhere — an import,
+   * for instance. It wins over `empty`, and, like every other seed, it only
+   * takes effect on a document that is still empty.
+   */
+  initial?: Deck;
   /**
    * Title for the document if this client is the one that seeds it. The deck
    * row on the server is created before anybody opens the deck, so without this
@@ -73,7 +79,7 @@ export function createFixtureStore(options: CreateStoreOptions = {}): DeckStore 
 } {
   const url = options.url ?? collabUrl(window.location, import.meta.env.VITE_COLLAB_URL);
 
-  const initial = options.empty ? createEmptyDeck() : createFixtureDeck();
+  const initial = options.initial ?? (options.empty ? createEmptyDeck() : createFixtureDeck());
 
   return createYjsDeckStore({
     initial: options.title ? { ...initial, meta: { ...initial.meta, title: options.title } } : initial,
