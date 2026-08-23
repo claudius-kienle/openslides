@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@openslides/schema": "workspace:*",
-    "highlight.js": "^11.11.1"
+    "highlight.js": "^11.11.1",
+    "katex": "^0.18.4"
   },
   "devDependencies": {
     "vitest": "^3.2.4"

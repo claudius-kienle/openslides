@@ -66,6 +66,41 @@ export const DECK_CSS = String.raw`
 .os-stage .os-text strong { font-weight: 700; }
 .os-stage .os-text em { font-style: italic; }
 
+/*
+ * Maths that could not be drawn — KaTeX absent, or the source unparseable past
+ * even its own error rendering. Showing the LaTeX is the point: a blank space
+ * loses the author's work without admitting to it.
+ */
+.os-stage .os-math--raw {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  color: #b91c1c;
+  white-space: pre-wrap;
+}
+/*
+ * KaTeX centres displayed maths. That is a sensible default for a document and
+ * the wrong one for a slide, where the element already says how its contents
+ * are aligned — "elementInnerStyle" writes "text-align" from "style.align", and
+ * a centring rule inside the formula silently overrides it. Inheriting means an
+ * equation sits where the rest of the text box sits.
+ */
+.os-stage .katex-display { text-align: inherit; }
+.os-stage .katex-display > .katex { text-align: initial; }
+
+/*
+ * The editing surface draws a formula through TipTap's node view, which wraps
+ * it in markup the rendered HTML does not have. Neutralising the wrapper is
+ * what stops a formula shifting the moment somebody double-clicks the text.
+ */
+.os-stage .tiptap-mathematics-render {
+  display: inline-block;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+  cursor: inherit;
+}
+.os-stage [data-type="block-math"] .tiptap-mathematics-render { display: block; }
+
 /* --- media --------------------------------------------------------------- */
 .os-stage .os-image__img,
 .os-stage .os-video__el,

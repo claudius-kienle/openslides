@@ -5,7 +5,7 @@ import type {
   PresentationHandle,
   PresentationState,
 } from '@openslides/core';
-import { mountDeckStyles, mountEngineStyles, renderDeckHTML } from '@openslides/render';
+import { ensureMathStyles, mountDeckStyles, mountEngineStyles, renderDeckHTML } from '@openslides/render';
 import Reveal, { type RevealOptions } from 'reveal.js';
 import 'reveal.js/dist/reveal.css';
 import { REVEAL_OVERRIDES_CSS } from './reveal-overrides.ts';
@@ -19,22 +19,24 @@ import { REVEAL_OVERRIDES_CSS } from './reveal-overrides.ts';
  * the two renderers share coordinates, not code paths.
  */
 
-function ensureStyles(): void {
+function ensureStyles(rendered: string): void {
   mountDeckStyles();
   // Injected ahead of the deck stylesheet, so the deck's own typography beats
   // anything reveal's stylesheet asserts.
   mountEngineStyles('openslides-reveal-overrides', REVEAL_OVERRIDES_CSS);
+  // Asked of the rendered markup rather than the document: it is what needs
+  // styling, and a deck with no formulas never downloads the faces.
+  if (rendered.includes('class="katex')) void ensureMathStyles();
 }
 
 export const revealEngine: PresentationEngine = {
   async mount(container, deck, options = {}): Promise<PresentationHandle> {
-    ensureStyles();
-
     const root = document.createElement('div');
     root.className = 'reveal';
     const slides = document.createElement('div');
     slides.className = 'slides';
     let rendered = renderDeckHTML(deck, { mode: 'present' });
+    ensureStyles(rendered);
     slides.innerHTML = rendered;
     root.appendChild(slides);
     container.replaceChildren(root);

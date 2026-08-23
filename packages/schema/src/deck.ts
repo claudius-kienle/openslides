@@ -245,6 +245,16 @@ export const DeckMetaSchema = z.object({
   /** logical canvas size; reveal is configured with exactly these numbers */
   width: z.number().int().positive(),
   height: z.number().int().positive(),
+  /**
+   * The deck's private LaTeX preamble, expanded whenever one of its formulas is
+   * drawn. It belongs to the document rather than to the product because an
+   * author's shorthand travels with the deck that uses it — the alternative is
+   * expanding macros on the way in, which silently rewrites what they wrote.
+   *
+   * Optional, so every document written before maths existed stays valid and
+   * `version` does not move.
+   */
+  mathMacros: z.record(z.string(), z.string()).optional(),
 });
 export type DeckMeta = z.infer<typeof DeckMetaSchema>;
 

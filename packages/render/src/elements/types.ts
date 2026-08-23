@@ -2,6 +2,18 @@ import type { ElementOfType, ElementType } from '@openslides/schema';
 import type { StyleRecord } from '../style.ts';
 
 /**
+ * What an element needs to know about the deck it is in.
+ *
+ * Passed rather than read from a module-level global on purpose: the parity
+ * route and `renderStandaloneHTML` can both have two decks in flight at once,
+ * and a global would give one of them the other's preamble.
+ */
+export interface ElementRenderContext {
+  /** The deck's KaTeX macros, from `meta.mathMacros`. */
+  macros?: Record<string, string>;
+}
+
+/**
  * How one element type turns into markup.
  *
  * The registry below is a *total* `Record<ElementType, …>`: adding a new element
@@ -15,7 +27,7 @@ export interface ElementHtmlRenderer<T extends ElementType = ElementType> {
   /** Styles merged over `elementInnerStyle(el.style)`. */
   innerStyle?(el: ElementOfType<T>): StyleRecord;
   /** Markup placed inside the inner box. */
-  innerHTML(el: ElementOfType<T>): string;
+  innerHTML(el: ElementOfType<T>, context: ElementRenderContext): string;
 }
 
 export type ElementHtmlRegistry = { [T in ElementType]: ElementHtmlRenderer<T> };

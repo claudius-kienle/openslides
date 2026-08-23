@@ -22,6 +22,31 @@ export function mountDeckStyles(root: Document = document): HTMLStyleElement {
 }
 
 /**
+ * KaTeX's stylesheet, mounted the first time a deck is found to contain maths.
+ *
+ * Lazy because it is 364 kB of embedded faces: a deck with no formulas in it
+ * should not download them, and most decks have none. Injected *before* the
+ * deck stylesheet so `deck.css` keeps the last word — the same ordering
+ * `mountEngineStyles` uses, and for the same reason.
+ *
+ * Idempotent and safe to call on every render.
+ */
+export const KATEX_STYLE_ID = 'openslides-katex-css';
+
+export async function ensureMathStyles(root: Document = document): Promise<void> {
+  if (root.getElementById(KATEX_STYLE_ID)) return;
+
+  const { KATEX_CSS } = await import('./katex-css.ts');
+  // Another call may have won the race while the import was in flight.
+  if (root.getElementById(KATEX_STYLE_ID)) return;
+
+  const style = root.createElement('style');
+  style.id = KATEX_STYLE_ID;
+  style.textContent = KATEX_CSS;
+  root.head.insertBefore(style, mountDeckStyles(root));
+}
+
+/**
  * Injects engine-specific CSS *before* the deck stylesheet, so the deck's own
  * rules keep the last word on anything both of them touch.
  */

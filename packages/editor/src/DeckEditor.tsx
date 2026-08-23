@@ -1,5 +1,5 @@
 import type { DeckStore, ImageUploader, PeerUser } from '@openslides/core';
-import { mountDeckStyles } from '@openslides/render';
+import { ensureMathStyles, mountDeckStyles } from '@openslides/render';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { Canvas, type CanvasProps } from './Canvas.tsx';
@@ -97,6 +97,13 @@ export function DeckEditor({
   // all and the canvas silently degrades to document flow.
   useEffect(() => {
     mountDeckStyles();
+    // Unconditionally, unlike the presentation engine, which loads KaTeX's
+    // faces only for a deck that already has formulas. Here somebody may type
+    // one at any moment, and re-checking the document on every keystroke costs
+    // more than the one lazy chunk it would occasionally save. Failing to load
+    // is not worth interrupting the editor for: `math.ts` falls back to showing
+    // the LaTeX source.
+    void ensureMathStyles();
   }, []);
 
   return (

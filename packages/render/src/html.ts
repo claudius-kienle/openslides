@@ -1,5 +1,6 @@
 import type { Deck } from '@openslides/schema';
 import { DECK_CSS } from './deck-css.ts';
+import { KATEX_CSS } from './katex-css.ts';
 import { escapeHtml } from './elements/index.ts';
 import { planDeck, type BoxPlan, type ElementPlan, type RenderOptions, type SlidePlan } from './plan.ts';
 import { cssText } from './style.ts';
@@ -33,6 +34,17 @@ export function renderDeckHTML(deck: Deck, options: RenderOptions): string {
   return planDeck(deck, options).map(renderSlideHTML).join('');
 }
 
+/**
+ * Whether a rendered deck needs KaTeX's stylesheet.
+ *
+ * Asked of the *output* rather than the document, because that is what has to
+ * be styled — and it keeps the check to a substring search over a string we
+ * already have.
+ */
+function needsMathStyles(html: string): boolean {
+  return html.includes('class="katex');
+}
+
 export interface StandaloneOptions extends RenderOptions {
   /** Paths to reveal's assets, relative to the emitted file. */
   revealCssHref?: string;
@@ -53,6 +65,11 @@ export function renderStandaloneHTML(deck: Deck, options: StandaloneOptions): st
     extraCss = '',
   } = options;
 
+  const slides = renderDeckHTML(deck, options);
+  // KaTeX's faces are embedded in that string, so the export stays a folder
+  // that opens from a file:// URL with nothing else beside it.
+  const mathCss = needsMathStyles(slides) ? `<style>${KATEX_CSS}</style>` : '';
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -61,10 +78,11 @@ export function renderStandaloneHTML(deck: Deck, options: StandaloneOptions): st
 <title>${escapeHtml(deck.meta.title)}</title>
 <link rel="stylesheet" href="${escapeHtml(revealCssHref)}">
 <style>${extraCss}</style>
+${mathCss}
 <style>${DECK_CSS}</style>
 </head>
 <body>
-<div class="reveal"><div class="slides">${renderDeckHTML(deck, options)}</div></div>
+<div class="reveal"><div class="slides">${slides}</div></div>
 <script src="${escapeHtml(revealScriptSrc)}"></script>
 <script>
 Reveal.initialize({ width: ${deck.meta.width}, height: ${deck.meta.height}, margin: 0, center: false, hash: true });

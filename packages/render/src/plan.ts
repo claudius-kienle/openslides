@@ -1,5 +1,6 @@
 import type { Deck, Element, Slide } from '@openslides/schema';
 import { elementHtmlRegistry } from './elements/index.ts';
+import type { ElementRenderContext } from './elements/types.ts';
 import { elementFrameStyle, elementInnerStyle, slideBackgroundStyle, type StyleRecord } from './style.ts';
 
 /**
@@ -13,7 +14,7 @@ import { elementFrameStyle, elementInnerStyle, slideBackgroundStyle, type StyleR
 
 export type RenderMode = 'edit' | 'present' | 'export';
 
-export interface RenderOptions {
+export interface RenderOptions extends ElementRenderContext {
   mode: RenderMode;
 }
 
@@ -66,13 +67,16 @@ export function planElement(el: Element, options: RenderOptions): ElementPlan {
         ...(renderer.innerStyle?.(el as never) ?? {}),
       },
       attrs: {},
-      html: renderer.innerHTML(el as never),
+      html: renderer.innerHTML(el as never, options),
     },
   };
 }
 
 export function planSlide(slide: Slide, deck: Deck, options: RenderOptions): SlidePlan {
   const transition = slide.transition ?? deck.meta.transition;
+  // A slide's elements are drawn with the deck's preamble; a caller that
+  // already supplied one — a preview of an edit, say — keeps it.
+  const context: RenderOptions = { ...options, macros: options.macros ?? deck.meta.mathMacros };
 
   return {
     id: slide.id,
@@ -94,7 +98,7 @@ export function planSlide(slide: Slide, deck: Deck, options: RenderOptions): Sli
       },
       attrs: {},
     },
-    elements: slide.elements.map((el) => planElement(el, options)),
+    elements: slide.elements.map((el) => planElement(el, context)),
     notes: slide.notes,
   };
 }
