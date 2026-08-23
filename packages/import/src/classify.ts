@@ -1,7 +1,23 @@
-import { katexMathRenderer } from '@openslides/render';
-import { createDeck, createElement, createSlide, type Deck, type Element, type Slide } from '@openslides/schema';
-import { boxFor, fitFor, overflowsVertically, round, rotationOf, styleFor } from './geometry.ts';
-import type { MeasuredNode, MeasuredSlide, Measurement } from './measurement.ts';
+import { escapeHtml, katexMathRenderer } from '@openslides/render';
+import {
+  createDeck,
+  createElement,
+  createSlide,
+  type Deck,
+  type Element,
+  type Slide,
+  type Style,
+} from '@openslides/schema';
+import {
+  boxFor,
+  fitFor,
+  lineHeightRatio,
+  overflowsVertically,
+  round,
+  rotationOf,
+  styleFor,
+} from './geometry.ts';
+import type { MeasuredNode, MeasuredPseudo, MeasuredSlide, Measurement } from './measurement.ts';
 import { Report } from './report.ts';
 import { transformTextHTML, undefinedMacros, type ParseHTML } from './text-html.ts';
 
@@ -93,8 +109,19 @@ function classifySlide(
 ): Slide {
   const elements: Element[] = [];
 
+  // `::before` paints behind the slide's content and `::after` in front of it,
+  // and an element's index *is* its z-order — so the order of these three loops
+  // is the whole implementation of that rule.
+  for (const pseudo of slide.pseudo) {
+    if (pseudo.which === 'before') chrome(pseudo, slide, report, elements);
+  }
+
   for (const child of slide.children) {
     collect(child, slide, options, report, elements, formulas);
+  }
+
+  for (const pseudo of slide.pseudo) {
+    if (pseudo.which === 'after') chrome(pseudo, slide, report, elements);
   }
 
   const background = backgroundFor(slide, report);
@@ -237,6 +264,67 @@ function textElement(
 }
 
 /**
+ * A slide's furniture — the footer caption, the slide number.
+ *
+ * A theme paints these with `section::after { content: "…" }`, which has no box
+ * to measure and no node to walk, but whose used values are readable. They
+ * arrive locked, because they are the theme talking rather than the author, and
+ * a number that moves when somebody clicks the wrong thing is worse than one
+ * that cannot be selected at all.
+ *
+ * They are per-slide data and not a rule, which is right rather than a
+ * shortcut: a deck that dropped hidden slides on the way here numbers its
+ * fortieth section "57", and a counter would confidently renumber it.
+ */
+function chrome(
+  pseudo: MeasuredPseudo,
+  slide: MeasuredSlide,
+  report: Report,
+  out: Element[],
+): void {
+  const { rect, content } = pseudo;
+  if (content.trim() === '') return;
+
+  if (rect.w <= 0 || rect.h <= 0) {
+    report.add(
+      'lost',
+      `The theme draws "${content}" on this slide in a way that has no box to measure.`,
+      slide.index,
+    );
+    return;
+  }
+
+  const fontSize = round(parseFloat(pseudo.computed.fontSize) || 0);
+  const style: Style = {};
+  if (fontSize > 0) style.fontSize = fontSize;
+
+  const lineHeight = lineHeightRatio(pseudo.computed.lineHeight, fontSize);
+  if (lineHeight !== null) style.lineHeight = lineHeight;
+  if (pseudo.computed.color) style.color = pseudo.computed.color;
+  if (pseudo.computed.fontFamily) style.fontFamily = pseudo.computed.fontFamily;
+
+  const weight = Number(pseudo.computed.fontWeight);
+  if (!Number.isNaN(weight) && weight !== 400) style.fontWeight = weight;
+  if (pseudo.computed.textAlign === 'center' || pseudo.computed.textAlign === 'right') {
+    style.align = pseudo.computed.textAlign;
+  }
+
+  out.push(
+    createElement('text', {
+      x: rect.x,
+      y: rect.y,
+      w: rect.w,
+      h: rect.h,
+      html: `<p>${escapeHtml(content)}</p>`,
+      locked: true,
+      rotation: 0,
+      opacity: 1,
+      style,
+    }),
+  );
+}
+
+/**
  * A slide's own painted background. reveal's `data-background-*` layer is not
  * used — `packages/render` paints backgrounds as ordinary CSS so both renderers
  * agree — so what matters is what the section actually computed.
@@ -249,32 +337,67 @@ function textElement(
  * layered backgrounds are left for the deck's theme and reported here.
  */
 function backgroundFor(slide: MeasuredSlide, report: Report): Slide['background'] {
-  const { backgroundColor, backgroundImage, backgroundSize, backgroundPosition } = slide.computed;
-  const layered = backgroundImage && backgroundImage !== 'none' && splitLayers(backgroundImage).length > 1;
+  const { backgroundColor, backgroundImage, backgroundSize, backgroundPosition, backgroundRepeat } =
+    slide.computed;
+  const colour = paintedColour(backgroundColor);
+  const images = backgroundImage && backgroundImage !== 'none' ? splitLayers(backgroundImage) : [];
 
-  if (layered) {
-    report.add(
-      'lost',
-      "The slide master's artwork was not imported; openslides has no theme for it yet.",
-      slide.index,
-    );
-  } else if (backgroundImage && backgroundImage !== 'none') {
-    const url = /url\(["']?([^"')]+)["']?\)/.exec(backgroundImage)?.[1];
-    if (url) {
-      return {
-        type: 'image',
-        src: url,
-        size: backgroundSize.trim() === 'contain' ? 'contain' : 'cover',
-        position: backgroundPosition || 'center',
-      };
+  if (images.length === 0) return colour ? { type: 'color', color: colour } : undefined;
+
+  // Parallel lists, and CSS repeats a short one to fill a long one — so index
+  // arithmetic, not zipping, is what reproduces what the browser did.
+  const sizes = splitLayers(backgroundSize);
+  const positions = splitLayers(backgroundPosition);
+  const repeats = splitLayers(backgroundRepeat);
+
+  const layers = images.flatMap((image, index) => {
+    const src = urlIn(image);
+    if (!src) {
+      // A gradient layer. Representable on its own, but not stacked with
+      // images, and inventing an order for it would be worse than saying so.
+      report.add('approximated', 'A gradient in the slide master was not imported.', slide.index);
+      return [];
     }
+    return [
+      {
+        src,
+        size: cycle(sizes, index) || 'auto',
+        position: cycle(positions, index) || '0% 0%',
+        repeat: cycle(repeats, index) || 'no-repeat',
+      },
+    ];
+  });
+
+  if (layers.length === 0) return colour ? { type: 'color', color: colour } : undefined;
+
+  // One image is an ordinary background, and stays one: it is the shape the
+  // inspector can edit, and every deck that was authored here already uses it.
+  if (layers.length === 1 && layers[0]) {
+    const only = layers[0];
+    return {
+      type: 'image',
+      src: only.src,
+      size: only.size.trim() === 'contain' ? 'contain' : 'cover',
+      position: only.position || 'center',
+    };
   }
 
-  if (backgroundColor && !/^rgba\(0,\s*0,\s*0,\s*0\)$|^transparent$/.test(backgroundColor)) {
-    return { type: 'color', color: backgroundColor };
-  }
+  return { type: 'layers', layers, ...(colour ? { color: colour } : null) };
+}
 
-  return undefined;
+/** Everything except "no paint at all" — an unset background reads as this. */
+function paintedColour(value: string): string | undefined {
+  if (!value || /^rgba\(0,\s*0,\s*0,\s*0\)$|^transparent$/.test(value)) return undefined;
+  return value;
+}
+
+function urlIn(layer: string): string | undefined {
+  return /url\(["']?([^"')]+)["']?\)/.exec(layer)?.[1];
+}
+
+/** CSS repeats a background list to the length of the image list. */
+function cycle(values: readonly string[], index: number): string {
+  return values.length === 0 ? '' : (values[index % values.length] ?? '');
 }
 
 /** Splits a comma-separated background list without cutting inside `url(...)`. */

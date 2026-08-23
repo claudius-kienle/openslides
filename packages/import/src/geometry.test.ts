@@ -12,6 +12,7 @@ const computed = (overrides: Partial<Computed> = {}): Computed => ({
   backgroundImage: 'none',
   backgroundPosition: '0% 0%',
   backgroundSize: 'auto',
+  backgroundRepeat: 'repeat',
   fontFamily: 'Inter, sans-serif',
   fontSize: '32px',
   fontStyle: 'normal',

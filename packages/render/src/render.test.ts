@@ -2,7 +2,7 @@ import { createDeck, createElement, createFixtureDeck, createSlide } from '@open
 import { describe, expect, it } from 'vitest';
 import { renderDeckHTML, renderSlideHTML } from './html.ts';
 import { planElement, planSlide } from './plan.ts';
-import { cssText, elementFrameStyle } from './style.ts';
+import { cssText, elementFrameStyle, slideBackgroundStyle } from './style.ts';
 
 /**
  * The invariants the editor↔reveal parity rests on. The pixel comparison in
@@ -145,5 +145,42 @@ describe('serialisation', () => {
 
     expect(html).not.toContain('data-background');
     expect(html).toContain('background:linear-gradient(135deg,#1e1b4b,#0f172a 60%)');
+  });
+});
+
+describe('a layered slide background', () => {
+  const LAYERS = {
+    type: 'layers' as const,
+    color: '#fff',
+    layers: [
+      { src: 'logo.png', size: '180px auto', position: 'right 30px bottom 20px', repeat: 'no-repeat' },
+      { src: 'rule.png', size: '100% 12px', position: 'left top', repeat: 'repeat-x' },
+    ],
+  };
+
+  it('paints every layer, in CSS order, as four parallel lists', () => {
+    expect(slideBackgroundStyle(LAYERS)).toEqual({
+      backgroundColor: '#fff',
+      backgroundImage: 'url("logo.png"), url("rule.png")',
+      backgroundSize: '180px auto, 100% 12px',
+      backgroundPosition: 'right 30px bottom 20px, left top',
+      backgroundRepeat: 'no-repeat, repeat-x',
+    });
+  });
+
+  it('defaults every part rather than omitting it', () => {
+    // A short list is repeated by CSS to fill a long one, so an omitted
+    // `no-repeat` would tile a corner logo across the whole slide.
+    const style = slideBackgroundStyle({ type: 'layers', layers: [{ src: 'a.png' }, { src: 'b.png' }] });
+
+    expect(style.backgroundRepeat).toBe('no-repeat, no-repeat');
+    expect(style.backgroundSize).toBe('auto, auto');
+    expect(style.backgroundPosition).toBe('0% 0%, 0% 0%');
+  });
+
+  it('falls back to the colour when a master has no layers left', () => {
+    expect(slideBackgroundStyle({ type: 'layers', color: '#123', layers: [] })).toEqual({
+      background: '#123',
+    });
   });
 });

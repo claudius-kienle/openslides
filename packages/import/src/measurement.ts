@@ -27,6 +27,7 @@ export interface Computed {
   backgroundImage: string;
   backgroundPosition: string;
   backgroundSize: string;
+  backgroundRepeat: string;
   fontFamily: string;
   fontSize: string;
   fontStyle: string;
@@ -95,7 +96,10 @@ export interface MeasuredSlide {
   /** `data-*` on the section, which is where decks keep per-slide intent. */
   dataset: Record<string, string>;
   /** The slide's own painted background, if any. */
-  computed: Pick<Computed, 'backgroundColor' | 'backgroundImage' | 'backgroundPosition' | 'backgroundSize'>;
+  computed: Pick<
+    Computed,
+    'backgroundColor' | 'backgroundImage' | 'backgroundPosition' | 'backgroundSize' | 'backgroundRepeat'
+  >;
   pseudo: MeasuredPseudo[];
   children: MeasuredNode[];
 }

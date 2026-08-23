@@ -276,9 +276,16 @@ export function SlideSection({ slide }: { slide: Slide }) {
             { value: 'color', label: 'Colour' },
             { value: 'gradient', label: 'Gradient' },
             { value: 'image', label: 'Image' },
+            // Offered only where one already exists: a stack of layers comes
+            // from an imported theme, and there is nothing to build one from
+            // here. Picking anything else replaces it, which is a real choice.
+            ...(slide.background?.type === 'layers'
+              ? [{ value: 'layers', label: 'Master artwork' }]
+              : []),
           ]}
           onChange={(type) => {
             if (!type) return patch({ background: undefined });
+            if (type === 'layers') return;
             if (type === 'color') return patch({ background: { type: 'color', color: '#111827' } });
             if (type === 'gradient')
               return patch({
@@ -308,6 +315,12 @@ export function SlideSection({ slide }: { slide: Slide }) {
             value={slide.background.src}
             onChange={(src) => patch({ background: { type: 'image', src, size: 'cover' } })}
           />
+        )}
+        {slide.background?.type === 'layers' && (
+          <p className="os-hint">
+            {slide.background.layers.length} layers from the deck this was imported from. Changing the
+            type above replaces them.
+          </p>
         )}
       </section>
 

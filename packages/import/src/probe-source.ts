@@ -100,6 +100,7 @@ export const PROBE_SOURCE = String.raw`
       display: cs.display, position: cs.position, visibility: cs.visibility, opacity: cs.opacity,
       color: cs.color, backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage,
       backgroundPosition: cs.backgroundPosition, backgroundSize: cs.backgroundSize,
+      backgroundRepeat: cs.backgroundRepeat,
       fontFamily: cs.fontFamily, fontSize: cs.fontSize, fontStyle: cs.fontStyle,
       fontWeight: cs.fontWeight, lineHeight: cs.lineHeight, letterSpacing: cs.letterSpacing,
       textAlign: cs.textAlign, textDecorationLine: cs.textDecorationLine, direction: cs.direction,
@@ -273,7 +274,8 @@ export const PROBE_SOURCE = String.raw`
         dataset: dataset,
         computed: {
           backgroundColor: cs.backgroundColor, backgroundImage: cs.backgroundImage,
-          backgroundPosition: cs.backgroundPosition, backgroundSize: cs.backgroundSize
+          backgroundPosition: cs.backgroundPosition, backgroundSize: cs.backgroundSize,
+          backgroundRepeat: cs.backgroundRepeat
         },
         pseudo: ps,
         children: children

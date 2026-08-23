@@ -165,3 +165,57 @@ test('the imported deck is in the library, and stays there', async ({ page }) =>
   await page.reload();
   await expect(page.locator(SLIDE)).toHaveCount(3);
 });
+
+/**
+ * The deck this importer was built against — 70 slides, a master painted in
+ * five background layers, 177 equations and 56 pictures.
+ *
+ * It is not in the repository: it is somebody's real presentation and it is
+ * 7.8 MB. Point `PROMI_DECK` at a checkout to run it, which is the only way to
+ * find out what the fixture above is too small to notice.
+ */
+const REAL = process.env.PROMI_DECK;
+
+test.describe('a real deck', () => {
+  test.skip(!REAL, 'set PROMI_DECK to a reveal checkout to run this');
+  test.setTimeout(300_000);
+
+  test('arrives with its master, its numbering and its pictures', async ({ page }) => {
+    const root = resolve(REAL!);
+    const files: Record<string, Uint8Array> = {};
+    for (const path of walk(root)) {
+      const key = relative(root, path).split(sep).join('/');
+      // `build/` is output and `.git` is history; neither is referenced by the
+      // deck, and inlining walks references rather than the whole tree anyway.
+      if (key.startsWith('build/') || key.startsWith('.git/')) continue;
+      files[key] = new Uint8Array(readFileSync(path));
+    }
+
+    const real = join(mkdtempSync(join(tmpdir(), 'openslides-real-')), 'deck.zip');
+    writeFileSync(real, zipSync(files));
+
+    await signIn(page, address('import-real'));
+    await page.goto('/#/import');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Choose a file' }).click();
+    await (await chooser).setFiles(real);
+
+    // Several plausible decks in there; take the biggest.
+    await page.getByRole('button', { name: /^decks\/01-foundations/ }).click();
+    await expect(page.getByTestId('import-summary')).toBeVisible({ timeout: 240_000 });
+
+    // The master is no longer reported as lost — it is painted.
+    await expect(page.getByText("The slide master's artwork")).toHaveCount(0);
+
+    await page.getByRole('link', { name: /^Open / }).click();
+    await page.waitForSelector('.os-canvas .os-stage--edit');
+
+    const painted = await page
+      .locator('.os-canvas .os-stage--edit')
+      .evaluate((node) => (node as HTMLElement).style.backgroundImage.split('data:').length - 1);
+    expect(painted, 'the stage paints the master layers').toBeGreaterThan(1);
+
+    // The theme's own text came across, and it cannot be dragged away.
+    expect(await page.locator('.os-canvas .os-el[data-locked]').count()).toBeGreaterThan(0);
+  });
+});

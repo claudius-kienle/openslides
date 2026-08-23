@@ -103,6 +103,22 @@ export function slideBackgroundStyle(background: Background | undefined): StyleR
         backgroundPosition: background.position ?? 'center',
         backgroundRepeat: 'no-repeat',
       };
+    case 'layers': {
+      // Four parallel comma-separated lists, in CSS's own order — the first
+      // layer paints on top. Every part is defaulted rather than omitted,
+      // because CSS repeats a short list to fill a long one and a missing
+      // `no-repeat` would tile a corner logo across the slide.
+      const { layers } = background;
+      if (layers.length === 0) return background.color ? { background: background.color } : {};
+
+      return {
+        ...(background.color ? { backgroundColor: background.color } : null),
+        backgroundImage: layers.map((layer) => `url("${layer.src}")`).join(', '),
+        backgroundSize: layers.map((layer) => layer.size || 'auto').join(', '),
+        backgroundPosition: layers.map((layer) => layer.position || '0% 0%').join(', '),
+        backgroundRepeat: layers.map((layer) => layer.repeat || 'no-repeat').join(', '),
+      };
+    }
     case 'video':
       // The <video> itself is emitted by the slide renderer; the box stays black
       // so letterboxing matches in both renderers.

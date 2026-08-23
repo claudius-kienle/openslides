@@ -186,6 +186,27 @@ export type ElementOfType<T extends ElementType> = Extract<Element, { type: T }>
 // slides
 // ---------------------------------------------------------------------------
 
+/** More than this is a theme doing something the importer should not follow. */
+const MAX_BACKGROUND_LAYERS = 16;
+
+/**
+ * A background image's URL, as it will be written into `url("…")`.
+ *
+ * Quotes and backslashes would end the string early, and a newline would end
+ * the declaration; nothing legitimate contains any of them, so refusing them
+ * outright is both the simplest rule and the safest one.
+ */
+const BackgroundUrlSchema = z
+  .string()
+  .max(4096)
+  .refine((value) => !/["'\\\r\n]/.test(value), 'a background URL cannot contain quotes or newlines');
+
+/** A keyword-and-length value: `cover`, `180px auto`, `right 30px bottom 20px`. */
+const BackgroundValueSchema = z
+  .string()
+  .max(200)
+  .refine((value) => /^[\w\s.,%+\-()/]*$/.test(value), 'not a background keyword or length');
+
 export const BackgroundSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('color'), color: z.string() }),
   z.object({ type: z.literal('gradient'), gradient: z.string() }),
@@ -200,6 +221,34 @@ export const BackgroundSchema = z.discriminatedUnion('type', [
     src: z.string(),
     loop: z.boolean().optional(),
     muted: z.boolean().optional(),
+  }),
+  /**
+   * A stack of images — which is what a slide master is.
+   *
+   * A theme draws its logos, rules and corner marks by layering backgrounds on
+   * the slide, each with its own size and place. Collapsing that to the single
+   * `image` case above turns a small corner wordmark into a full-bleed
+   * watermark, so the stack is kept as a stack and both renderers paint it with
+   * the same four comma-separated declarations.
+   *
+   * The parts are stored separately rather than as one CSS string: `src` is a
+   * URL and the rest are keyword-and-length values, and each is checked for
+   * what it is. A background is written into a `style` attribute, so this is
+   * the boundary where a document stops being trusted.
+   */
+  z.object({
+    type: z.literal('layers'),
+    color: z.string().optional(),
+    layers: z
+      .array(
+        z.object({
+          src: BackgroundUrlSchema,
+          size: BackgroundValueSchema.optional(),
+          position: BackgroundValueSchema.optional(),
+          repeat: BackgroundValueSchema.optional(),
+        }),
+      )
+      .max(MAX_BACKGROUND_LAYERS),
   }),
 ]);
 export type Background = z.infer<typeof BackgroundSchema>;
