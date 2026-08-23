@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A deck with its geometry in CSS</title>
+    <link rel="stylesheet" href="reveal/reveal.css" />
+    <link rel="stylesheet" href="css/theme.css" />
+  </head>
+  <body>
+    <!--
+      Nothing in this markup says where anything goes. That is the point: it is
+      what a real reveal deck looks like, and it is why the importer renders the
+      deck and measures it rather than reading it.
+    -->
+    <div class="reveal">
+      <div class="slides">
+        <section class="title"><h1>Geometry in CSS</h1></section>
+        <section>
+          <h2>Measured, not parsed</h2>
+          <div class="body"><p>This paragraph is placed by a stylesheet.</p></div>
+        </section>
+        <section>
+          <h2>And a picture</h2>
+          <img class="figure" src="img/figure.png" alt="" />
+        </section>
+      </div>
+    </div>
+    <script src="reveal/reveal.js"></script>
+    <script>
+      Reveal.initialize({ width: 1280, height: 720, margin: 0, hash: true });
+    </script>
+  </body>
+</html>

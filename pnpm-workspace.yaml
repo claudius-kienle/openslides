@@ -3,7 +3,7 @@ packages:
   - 'packages/*'
 
 allowBuilds:
-  esbuild: set this to true or false
+  esbuild: false
 
 # Build scripts are opt-in; esbuild needs one to fetch its platform binary.
 onlyBuiltDependencies:

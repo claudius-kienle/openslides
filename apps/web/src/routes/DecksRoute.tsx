@@ -1,5 +1,5 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu';
-import { ChevronDown, MonitorPlay, Plus, Share2, Trash2 } from 'lucide-react';
+import { ChevronDown, MonitorPlay, Plus, Share2, Trash2, Upload } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, type DeckSummary } from '../api.ts';
 import { signOut } from '../auth-client.ts';
@@ -51,13 +51,21 @@ export function DecksRoute() {
       <main className="mx-auto w-full max-w-3xl px-4 py-10">
         <div className="flex items-center justify-between">
           <h1 className="text-xl font-semibold text-slate-100">Your decks</h1>
-          <button
-            type="button"
-            onClick={() => void create()}
-            className="flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-blue-50 hover:bg-blue-600"
-          >
-            <Plus size={14} /> New deck
-          </button>
+          <div className="flex items-center gap-2">
+            <a
+              href="#/import"
+              className="flex items-center gap-1.5 rounded-md border border-[#2a3446] px-3 py-1.5 text-sm text-slate-300 hover:bg-[#1a2130]"
+            >
+              <Upload size={14} /> Import
+            </a>
+            <button
+              type="button"
+              onClick={() => void create()}
+              className="flex items-center gap-1.5 rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-blue-50 hover:bg-blue-600"
+            >
+              <Plus size={14} /> New deck
+            </button>
+          </div>
         </div>
 
         {error && <p className="mt-4 text-sm text-rose-400">{error}</p>}
@@ -74,6 +82,13 @@ export function DecksRoute() {
             </button>
             <p className="mt-1 text-xs text-slate-600">
               — a couple of slides that show what the editor does.
+            </p>
+            <p className="mt-4 text-sm text-slate-500">
+              Have one already?{' '}
+              <a href="#/import" className="text-slate-400 underline hover:text-slate-200">
+                Import a reveal.js deck or a slides.com export
+              </a>
+              .
             </p>
           </div>
         )}

@@ -328,8 +328,11 @@ decision: the socket is what enforces a role, and the socket is not connected.
 
 ## Importing an existing deck
 
-Half-built, and behind a development-only route — `#/import-probe`, which takes
-a folder or a `.zip` and previews the result. It is not yet in the library.
+**Import** sits beside **New deck** in the library. It takes a `.zip` — the
+shape slides.com exports — a single self-contained HTML file, or markup pasted
+straight in, which is all slides.com's own import accepts. What comes out is a
+real deck: a row in the library, its pictures in the deck's own assets, and its
+document on the server.
 
 **The idea it rests on:** a reveal deck keeps its geometry in CSS, not in
 markup. In the deck this was built against, only 114 boxes across 109 slides
@@ -359,8 +362,15 @@ document's own ProseMirror schema. That is a whitelist rather than a filter, so
 a `<script>`, an `onerror` or a `javascript:` href does not survive it — which
 is what lets `packages/render` keep writing `el.html` out unescaped.
 
-Still to do: uploading images into the deck's assets, the slide master, and a
-way in from the library rather than a development route.
+Every import ends with a report of what did not survive — text frozen at the
+size the original fitted it to, a drawn diagram with no equivalent, a LaTeX
+macro whose definition did not come along. A silent lossy import is worse than a
+loud one.
+
+Still to do: the slide master. A deck's repeated chrome — logos, a footer bar, a
+slide number — is painted by the theme stylesheet, and openslides has nowhere to
+put one yet, so those are reported as lost. That is what the theme work below
+is for.
 
 ## What is not here yet
 

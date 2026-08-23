@@ -173,3 +173,15 @@ export function fromInput(files: readonly File[]): Promise<Bundle> {
   const only = files.length === 1 ? files[0] : undefined;
   return only && /\.zip$/i.test(only.name) ? fromZip(only) : fromFileList(files);
 }
+
+/**
+ * Markup on its own, with nothing around it.
+ *
+ * Pasting a document is what slides.com's own import takes, and a deck written
+ * as one self-contained file is common enough to be worth its own door. It is
+ * the degenerate bundle: one file, no assets, every external reference reported
+ * as missing rather than silently dropped.
+ */
+export function fromHTML(html: string, label = 'pasted markup'): Bundle {
+  return { files: new Map([['index.html', new TextEncoder().encode(html)]]), label };
+}

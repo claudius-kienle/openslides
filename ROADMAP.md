@@ -124,9 +124,11 @@ That is the sharpest remaining limit.
       server URLs, so this now has files to copy as well as CSS to inline.
 - [~] **Import.** Existing reveal HTML, by rendering the deck in a sandboxed
       frame and measuring it — geometry lives in a deck's CSS, not its markup,
-      so parsing cannot find it. Working behind `#/import-probe`; what is left
-      is uploading images into the deck's assets, the slide master, and an entry
-      point in the library. Markdown is untouched.
+      so parsing cannot find it. Shipped: `#/import` in the library, taking a
+      `.zip`, a single HTML file or pasted markup, with the pictures uploaded
+      into the deck's assets and a report of what did not survive. What is left
+      is the slide master, which waits on **Themes** below. Markdown is
+      untouched.
 - [ ] **Share links.** A room name plus a capability token; `apps/collab`
       already checks a token on connect.
 

@@ -17,14 +17,13 @@ const ParityRoute: ComponentType | null = import.meta.env.DEV
   : null;
 
 /**
- * The import probe is the same kind of thing: an instrument for proving that a
- * reveal deck can be measured and converted, with no account, no server and no
- * uploads behind it. The import feature proper lives in the library; this is
- * where its engine is exercised on its own.
+ * Import is a real route, but a lazy one. It pulls in a zip reader and the
+ * whole measuring apparatus, and somebody opening their library to find a deck
+ * should not download any of it.
  */
-const ImportProbeRoute: ComponentType | null = import.meta.env.DEV
-  ? lazy(() => import('./routes/ImportProbeRoute.tsx').then((m) => ({ default: m.ImportProbeRoute })))
-  : null;
+const ImportRoute = lazy(() =>
+  import('./routes/ImportRoute.tsx').then((m) => ({ default: m.ImportRoute })),
+);
 
 /**
  * Hash routing, deliberately: a handful of routes do not justify a router
@@ -44,8 +43,8 @@ const ROUTES: Record<string, ComponentType> = {
   '#/present': PresentRoute,
   '#/decks': DecksRoute,
   '#/signin': SignInRoute,
+  '#/import': ImportRoute,
   ...(ParityRoute ? { '#/parity': ParityRoute } : {}),
-  ...(ImportProbeRoute ? { '#/import-probe': ImportProbeRoute } : {}),
 };
 
 type RouteKey = keyof typeof ROUTES;
