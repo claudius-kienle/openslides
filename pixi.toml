@@ -7,14 +7,15 @@ version = "0.1.0"
 
 [tasks]
 install = "pnpm install"
+setup = "node scripts/setup.mjs"
 dev = { cmd = "pnpm --filter @openslides/web dev", depends-on = ["install"] }
 build = { cmd = "pnpm --filter @openslides/web build", depends-on = ["install"] }
 typecheck = { cmd = "pnpm -r exec tsc --noEmit", depends-on = ["install"] }
 test = { cmd = "pnpm vitest run", depends-on = ["install"] }
-collab = { cmd = "pnpm --filter @openslides/collab start", depends-on = ["install"] }
+collab = { cmd = "pnpm --filter @openslides/collab start", depends-on = ["install", "setup"] }
 # The whole product on one port: the built application served by the process
 # that already owns the API and the socket.
-start = { cmd = "pnpm --filter @openslides/collab start", depends-on = ["build"], env = { WEB_ROOT = "apps/web/dist" } }
+start = { cmd = "pnpm --filter @openslides/collab start", depends-on = ["build", "setup"], env = { WEB_ROOT = "apps/web/dist" } }
 "test:e2e" = { cmd = "pnpm playwright test", depends-on = ["install"] }
 
 [dependencies]

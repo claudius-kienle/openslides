@@ -73,7 +73,7 @@ Everything goes through [pixi](https://pixi.sh), which provides Node and pnpm:
 
 ```bash
 pixi run dev        # http://localhost:5173
-pixi run collab     # the server: API, socket and database, on port 1234
+pixi run collab     # server on port 1234; creates .env + AUTH_SECRET on first run
 pixi run start      # the whole product on one port: built app + server
 pixi run test       # unit tests (vitest)
 pixi run test:e2e   # browser tests, including the parity check (playwright)
