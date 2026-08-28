@@ -1,4 +1,4 @@
-import type { Point } from '../geometry.ts';
+export interface Point { x: number; y: number; }
 
 /**
  * The presence port.

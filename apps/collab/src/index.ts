@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyFile, mkdir } from 'node:fs/promises';
 import { Server } from '@hocuspocus/server';
 import { getMigrations } from 'better-auth/db/migration';
 import { createAssetStore } from './assets.ts';
@@ -52,10 +53,12 @@ const secret = process.env.AUTH_SECRET;
 const roomToken = process.env.COLLAB_TOKEN;
 const baseURL = process.env.BETTER_AUTH_URL ?? 'http://localhost:5173';
 const signup = process.env.AUTH_SIGNUP === 'invite-only' ? 'invite-only' : 'open';
+const deckDirectory = process.env.DECK_DIR ?? '.data/decks';
+await installRevealRuntime(deckDirectory);
 
 const db = openDatabase({ file });
 // Beside the database by default, because the two are one backup.
-const assets = createAssetStore({ db, directory: process.env.ASSET_DIR ?? '.data/assets' });
+const assets = createAssetStore({ db, directory: deckDirectory });
 
 const mailer = createMailer({
   smtp: smtpFromEnv(process.env),
@@ -111,7 +114,7 @@ const handleStatic = createStaticHandler({ root: webRoot });
 
 const server = new Server({
   port,
-  extensions: [createPersistence({ db })],
+  extensions: [createPersistence({ db, directory: deckDirectory })],
   onAuthenticate: createSocketAuth({ secret, roomToken }),
   onRequest: async ({ request, response }) => {
     // The API answers first: a deck route and an application route could
@@ -125,7 +128,7 @@ const server = new Server({
 });
 
 await server.listen();
-console.log(`[collab] listening on ws://127.0.0.1:${port} (documents in ${file})`);
+console.log(`[collab] listening on ws://127.0.0.1:${port} (decks in ${deckDirectory})`);
 if (webRoot) console.log(`[collab] serving the application from ${webRoot}`);
 console.log(`[collab] mail: ${mailer.description}`);
 
@@ -135,4 +138,13 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     // the way down, so a graceful stop is what keeps the last edits.
     void server.destroy().then(() => process.exit(0));
   });
+}
+
+async function installRevealRuntime(directory: string): Promise<void> {
+  const runtime = resolve(directory, '..', 'runtime');
+  await mkdir(runtime, { recursive: true });
+  await Promise.all([
+    copyFile(fileURLToPath(import.meta.resolve('reveal.js/dist/reveal.js')), resolve(runtime, 'reveal.js')),
+    copyFile(fileURLToPath(import.meta.resolve('reveal.js/dist/reveal.css')), resolve(runtime, 'reveal.css')),
+  ]);
 }

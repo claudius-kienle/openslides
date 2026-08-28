@@ -11,8 +11,7 @@
   },
   "dependencies": {
     "@openslides/core": "workspace:*",
-    "@openslides/render": "workspace:*",
-    "@openslides/schema": "workspace:*",
+    "@openslides/document": "workspace:*",
     "reveal.js": "^5.2.1"
   }
 }

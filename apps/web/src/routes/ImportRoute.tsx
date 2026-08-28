@@ -1,19 +1,18 @@
-import type { DeckStore } from '@openslides/core';
+import { parseSlideHtml } from '@openslides/document';
+import type { CollaborativeDeck } from '@openslides/store-yjs';
 import {
   findEntryCandidates,
   fromHTML,
   fromInput,
-  importRevealBundle,
+  importHtmlDeck,
   type Bundle,
   type EntryCandidate,
   type ImportFinding,
-  type ImportStage,
 } from '@openslides/import';
 import { ClipboardType, FileUp, Upload } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.ts';
-import { createFixtureStore, serverDeckKey } from '../deck-store.ts';
-import { uploadImportedPictures, whenSeeded } from '../import-deck.ts';
+import { createHtmlStore, serverDeckKey } from '../html-deck-store.ts';
 import { Logo } from '../Logo.tsx';
 import { useRequiredSession } from '../session.ts';
 import { AccountMenu } from './DecksRoute.tsx';
@@ -51,12 +50,7 @@ type Phase =
     }
   | { kind: 'failed'; message: string };
 
-const STAGE_LABELS: Record<ImportStage, string> = {
-  reading: 'Reading the folder',
-  inlining: 'Gathering stylesheets and pictures',
-  measuring: 'Laying the deck out in a browser',
-  converting: 'Turning slides into elements',
-};
+const READING_LABEL = 'Reading HTML, stylesheets and pictures';
 
 export function ImportRoute() {
   const { user, pending } = useRequiredSession();
@@ -68,7 +62,7 @@ export function ImportRoute() {
    * closing that socket the instant the deck appears locally would be a race
    * against the deck arriving anywhere else.
    */
-  const store = useRef<(DeckStore & { whenReady: Promise<void> }) | null>(null);
+  const store = useRef<CollaborativeDeck | null>(null);
   useEffect(() => () => store.current?.destroy(), []);
 
   const open = useCallback(async (source: readonly File[] | Bundle) => {
@@ -94,40 +88,42 @@ export function ImportRoute() {
 
   const run = useCallback(async (bundle: Bundle, entry: string) => {
     try {
-      setPhase({ kind: 'working', label: STAGE_LABELS.reading });
-      const imported = await importRevealBundle(bundle, {
-        entry,
-        onProgress: (stage) => setPhase({ kind: 'working', label: STAGE_LABELS[stage] }),
-      });
-
-      const title = imported.deck.meta.title || 'Imported deck';
-      const elements = imported.deck.slides.reduce((n, slide) => n + slide.elements.length, 0);
+      setPhase({ kind: 'working', label: READING_LABEL });
+      const imported = importHtmlDeck(bundle, entry);
+      const title = imported.title;
+      const elements = imported.objects;
 
       // The deck row first: a picture cannot be uploaded until there is a deck
       // for it to belong to, and it is the deck that decides who may write it.
       setPhase({ kind: 'working', label: 'Creating the deck' });
       const created = await api.createDeck(title);
 
-      const stored = await uploadImportedPictures(created.id, imported.deck, ({ done, total }) =>
-        setPhase({ kind: 'working', label: `Storing pictures — ${done} of ${total}` }),
-      );
-
       setPhase({ kind: 'working', label: 'Saving' });
-      store.current = createFixtureStore({
-        initial: stored.deck,
+      store.current = createHtmlStore({
+        title,
         persistenceKey: serverDeckKey(created.id),
         room: `deck:${created.id}`,
         token: () => api.ticket(created.id).then((issued) => issued.token),
       });
-      const saved = await whenSeeded(store.current);
+      await store.current.whenReady;
+      const parsed = new DOMParser().parseFromString(`<div>${imported.slidesHtml}</div>`, 'text/html');
+      const sections = [...parsed.body.querySelectorAll(':scope > div > section')].map((section) => parseSlideHtml(section.outerHTML));
+      store.current.transact(() => {
+        store.current!.slides.delete(0, store.current!.slides.length);
+        store.current!.slides.insert(0, sections);
+        store.current!.meta.set('title', title);
+        store.current!.themeCss.delete(0, store.current!.themeCss.length);
+        store.current!.themeCss.insert(0, imported.themeCss);
+      });
+      const saved = true;
 
       setPhase({
         kind: 'done',
         deckId: created.id,
         title,
-        slides: imported.deck.slides.length,
+        slides: imported.slides,
         elements,
-        findings: [...imported.findings, ...stored.findings],
+        findings: imported.findings,
         saved,
       });
     } catch (cause) {
@@ -168,7 +164,7 @@ export function ImportRoute() {
               onPick={(entry) => void run(phase.bundle, entry)}
             />
           ) : (
-            <Working label={STAGE_LABELS.reading} />
+            <Working label={READING_LABEL} />
           ))}
 
         {phase.kind === 'failed' && (

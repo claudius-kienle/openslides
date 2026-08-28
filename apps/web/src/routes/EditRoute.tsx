@@ -1,11 +1,11 @@
-import { DeckEditor } from '@openslides/editor';
+import { HtmlDeckEditor } from '@openslides/editor';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, ApiError, type DeckRole } from '../api.ts';
-import { serverDeckKey } from '../deck-store.ts';
+import { serverDeckKey } from '../html-deck-store.ts';
 import { useHashParams } from '../hash.ts';
 import { accountIdentity } from '../identity.ts';
 import { useRequiredSession } from '../session.ts';
-import { useFixtureStore } from '../use-store.ts';
+import { useHtmlStore } from '../use-html-store.ts';
 import { EditorHeader, presentHref } from './EditorHeader.tsx';
 
 /**
@@ -167,9 +167,8 @@ function ServerDeckEditor({
    * deck's key, and that seed would then merge into the real document as an
    * extra blank slide belonging to nobody.
    */
-  const { store, ready } = useFixtureStore({
+  const { store, ready } = useHtmlStore({
     persistenceKey: serverDeckKey(id),
-    empty: seed === 'empty',
     title,
     room: `deck:${id}`,
     token,
@@ -204,7 +203,10 @@ function ServerDeckEditor({
     (slideId: string) => {
       const index = Math.max(
         0,
-        (store?.getSnapshot().slides ?? []).findIndex((slide) => slide.id === slideId),
+        (store?.slides.toArray() ?? []).findIndex(
+          (slide) => slide instanceof Object && 'getAttribute' in slide &&
+            (slide as { getAttribute(name: string): string | undefined }).getAttribute('data-os-slide-id') === slideId,
+        ),
       );
       // A tab of its own, as the button does: presenting should not close the
       // document somebody is still editing.
@@ -226,7 +228,7 @@ function ServerDeckEditor({
         account={account}
       />
       <div className="min-h-0 flex-1">
-        <DeckEditor
+        <HtmlDeckEditor
           store={store}
           user={user}
           readOnly={role === 'viewer'}

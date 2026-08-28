@@ -35,6 +35,8 @@ export class BundleTooLargeError extends Error {
 
 export interface InlineResult {
   html: string;
+  /** CSS authored by the deck, in document order and with bundle assets embedded. */
+  themeCss: string;
   /** Bundle paths that were referenced but not found, for the report. */
   missing: string[];
 }
@@ -136,7 +138,7 @@ function inlineCss(css: string, base: string, inliner: Inliner, depth = 0): stri
           /@import\s+(?:url\(\s*)?["']?([^"')\s]+)["']?\s*\)?\s*([^;]*);/gi,
           (whole, reference: string) => {
             if (isExternalUrl(reference)) return whole;
-            const path = resolvePath(base, reference);
+            const path = resolvePath(base, localReference(reference));
             const nested = inliner.text(path);
             return nested === null ? '' : inlineCss(nested, path, inliner, depth + 1);
           },
@@ -144,7 +146,7 @@ function inlineCss(css: string, base: string, inliner: Inliner, depth = 0): stri
 
   return withImports.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (whole, _quote, reference: string) => {
     if (isExternalUrl(reference)) return whole;
-    const uri = inliner.uri(resolvePath(base, reference));
+    const uri = inliner.uri(resolvePath(base, localReference(reference)));
     return uri === null ? whole : `url("${uri}")`;
   });
 }
@@ -210,23 +212,31 @@ export function inlineBundle(bundle: Bundle, entry: string): InlineResult {
   if (!source) throw new Error(`No such file in the bundle: ${entry}`);
 
   const inliner = new Inliner(bundle);
+  const stylesheets: string[] = [];
   let html = decodeText(source);
 
-  // <link rel=stylesheet href> -> <style>, so its own url()s can be inlined.
-  html = html.replace(/<link\b([^>]*)>/gi, (whole, attributes: string) => {
-    if (!/rel\s*=\s*["']?stylesheet/i.test(attributes)) return whole;
-    const href = attribute(attributes, 'href');
-    if (href === null || isExternalUrl(href)) return whole;
-
-    const path = resolvePath(entry, href);
-    const css = inliner.text(path);
-    return css === null ? '' : `<style>${inlineCss(css, path, inliner)}</style>`;
-  });
-
-  // <style> blocks already in the document.
+  // Process both forms in one pass so their cascade order is retained and a
+  // generated <style> is not mistaken for a second authored style block.
   html = html.replace(
-    /(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi,
-    (_whole, open: string, css: string, close: string) => open + inlineCss(css, entry, inliner) + close,
+    /<link\b([^>]*)>|<style\b([^>]*)>([\s\S]*?)<\/style>/gi,
+    (whole, linkAttributes: string | undefined, styleAttributes: string | undefined, css: string | undefined) => {
+      if (linkAttributes !== undefined) {
+        if (!/rel\s*=\s*["']?stylesheet/i.test(linkAttributes)) return whole;
+        const href = attribute(linkAttributes, 'href');
+        if (href === null || isExternalUrl(href)) return whole;
+
+        const path = resolvePath(entry, localReference(href));
+        const linked = inliner.text(path);
+        if (linked === null) return '';
+        const inlined = inlineCss(linked, path, inliner);
+        stylesheets.push(inlined);
+        return `<style>${inlined}</style>`;
+      }
+
+      const inlined = inlineCss(css ?? '', entry, inliner);
+      stylesheets.push(inlined);
+      return `<style${styleAttributes ?? ''}>${inlined}</style>`;
+    },
   );
 
   // src / poster on any element, plus <script src>.
@@ -247,8 +257,14 @@ export function inlineBundle(bundle: Bundle, entry: string): InlineResult {
 
   return {
     html: injectShims(html),
+    themeCss: stylesheets.join('\n'),
     missing: [...inliner.missing],
   };
+}
+
+/** Query strings and fragments address the same file inside an uploaded bundle. */
+function localReference(reference: string): string {
+  return reference.split(/[?#]/, 1)[0] ?? reference;
 }
 
 /** The shims have to run before anything the deck ships. */
@@ -262,6 +278,6 @@ function injectShims(html: string): string {
 }
 
 function attribute(attributes: string, name: string): string | null {
-  const match = attributes.match(new RegExp(`\\b${name}\\s*=\\s*(["'])([^"']*)\\1`, 'i'));
-  return match?.[2] ?? null;
+  const match = attributes.match(new RegExp(`\\b${name}\\s*=\\s*(?:(["'])(.*?)\\1|([^\\s"'=<>\u0060]+))`, 'i'));
+  return match?.[2] ?? match?.[3] ?? null;
 }

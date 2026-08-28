@@ -94,7 +94,7 @@ export async function newDeck(page: Page, options: DeckOptions = {}): Promise<st
 
 export async function openDeck(page: Page, id: string, seed?: 'example'): Promise<void> {
   await page.goto(`/#/edit?id=${id}${seed ? '&seed=example' : ''}`);
-  await page.waitForSelector('.os-canvas .os-stage--edit');
+  await page.waitForSelector('.os-html-editor .os-authored-stage section');
   // The document is only truly open once the socket is, and a test that starts
   // typing before then is testing the local copy.
   await expect(page.locator('.os-presence[data-status="connected"]')).toBeVisible({

@@ -28,12 +28,6 @@ export function openDatabase({ file }: DatabaseOptions): DatabaseSync {
   db.exec('PRAGMA foreign_keys = ON');
 
   db.exec(`
-    CREATE TABLE IF NOT EXISTS documents (
-      name       TEXT PRIMARY KEY,
-      state      BLOB NOT NULL,
-      updated_at INTEGER NOT NULL
-    );
-
     CREATE TABLE IF NOT EXISTS decks (
       id         TEXT PRIMARY KEY,
       title      TEXT NOT NULL,

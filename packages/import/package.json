@@ -10,13 +10,10 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@openslides/render": "workspace:*",
-    "@openslides/richtext": "workspace:*",
-    "@openslides/schema": "workspace:*",
+    "@openslides/document": "workspace:*",
     "fflate": "^0.8.2"
   },
   "devDependencies": {
-    "happy-dom": "^20.11.6",
     "vitest": "^3.2.4"
   }
 }

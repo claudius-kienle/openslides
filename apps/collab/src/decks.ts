@@ -125,7 +125,6 @@ export function touchDeck(db: DatabaseSync, deckId: string): void {
 export function deleteDeck(db: DatabaseSync, deckId: string): void {
   db.prepare('DELETE FROM deck_members WHERE deck_id = ?').run(deckId);
   db.prepare('DELETE FROM deck_invites WHERE deck_id = ?').run(deckId);
-  db.prepare('DELETE FROM documents WHERE name = ?').run(documentNameFor(deckId));
   db.prepare('DELETE FROM decks WHERE id = ?').run(deckId);
 }
 

@@ -41,3 +41,6 @@ declare module 'reveal.js' {
   }
 }
 
+declare module 'reveal.js/plugin/highlight/highlight.esm.js' { const plugin: unknown; export default plugin; }
+declare module 'reveal.js/plugin/math/math.esm.js' { const plugin: { KaTeX: unknown }; export default plugin; }
+declare module 'reveal.js/plugin/notes/notes.esm.js' { const plugin: unknown; export default plugin; }

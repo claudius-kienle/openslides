@@ -1,11 +1,12 @@
 import type { PresentationHandle } from '@openslides/core';
-import { revealEngine } from '@openslides/present';
+import type { HtmlDeckSnapshot } from '@openslides/document';
+import { htmlRevealEngine } from '@openslides/present';
 import { useEffect, useMemo, useRef } from 'react';
 import { api } from '../api.ts';
-import { serverDeckKey } from '../deck-store.ts';
+import { serverDeckKey } from '../html-deck-store.ts';
 import { useHashParams } from '../hash.ts';
 import { useRequiredSession } from '../session.ts';
-import { useFixtureStore } from '../use-store.ts';
+import { useHtmlStore } from '../use-html-store.ts';
 
 /**
  * reveal.js, mounted through the `PresentationEngine` port — on the same stored
@@ -39,9 +40,9 @@ export function PresentRoute() {
     [id],
   );
 
-  const { store, ready } = useFixtureStore(
+  const { store, ready } = useHtmlStore(
     id && user
-      ? { persistenceKey: serverDeckKey(id), empty: true, room: `deck:${id}`, token }
+      ? { persistenceKey: serverDeckKey(id), room: `deck:${id}`, token }
       : {},
   );
   const containerRef = useRef<HTMLDivElement>(null);
@@ -50,11 +51,11 @@ export function PresentRoute() {
     const container = containerRef.current;
     if (!id || !ready || !store || !container) return;
 
-    let handle: PresentationHandle | undefined;
+    let handle: PresentationHandle<HtmlDeckSnapshot> | undefined;
     let cancelled = false;
 
-    revealEngine
-      .mount(container, store.getSnapshot(), {
+    htmlRevealEngine
+      .mount(container, store.snapshot(), {
         controls: true,
         ...(Number.isFinite(slideIndex) && slideIndex > 0 ? { slideIndex } : {}),
       })
@@ -72,7 +73,7 @@ export function PresentRoute() {
     let quiet: ReturnType<typeof setTimeout> | undefined;
     const unsubscribe = store.subscribe(() => {
       clearTimeout(quiet);
-      quiet = setTimeout(() => handle?.sync(store.getSnapshot()), SYNC_QUIET_MS);
+      quiet = setTimeout(() => handle?.sync(store.snapshot()), SYNC_QUIET_MS);
     });
 
     return () => {

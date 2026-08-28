@@ -1,2 +1,1 @@
-export * from './reveal-engine.ts';
-export * from './reveal-overrides.ts';
+export * from './html-reveal-engine.ts';

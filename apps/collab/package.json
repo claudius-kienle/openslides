@@ -9,9 +9,11 @@
   },
   "dependencies": {
     "@hocuspocus/extension-database": "^4.6.0",
+    "@openslides/document": "workspace:*",
     "@hocuspocus/server": "^4.6.0",
     "better-auth": "^1.7.1",
     "nodemailer": "^9.0.5",
+    "reveal.js": "^5.2.1",
     "sharp": "^0.35.3",
     "yjs": "^13.6.27"
   },

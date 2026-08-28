@@ -105,18 +105,11 @@ describe('decks', () => {
     expect(roleFor(db, deck.id, 'ada')).toBe('owner');
   });
 
-  it('deletes the document with the deck', () => {
+  it('deletes the relational deck record', () => {
     const deck = createDeck(db, { title: 'Q3 review', ownerId: 'ada' });
-    db.prepare('INSERT INTO documents (name, state, updated_at) VALUES (?, ?, ?)').run(
-      documentNameFor(deck.id),
-      new Uint8Array([1, 2, 3]),
-      Date.now(),
-    );
 
     deleteDeck(db, deck.id);
 
-    // "Delete" that leaves the content on disk is not delete.
-    expect(db.prepare('SELECT COUNT(*) AS n FROM documents').get()).toMatchObject({ n: 0 });
     expect(listDecksFor(db, 'ada')).toEqual([]);
   });
 

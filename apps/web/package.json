@@ -12,11 +12,10 @@
   },
   "dependencies": {
     "@openslides/core": "workspace:*",
+    "@openslides/document": "workspace:*",
     "@openslides/editor": "workspace:*",
     "@openslides/import": "workspace:*",
     "@openslides/present": "workspace:*",
-    "@openslides/render": "workspace:*",
-    "@openslides/schema": "workspace:*",
     "@openslides/store-yjs": "workspace:*",
     "@radix-ui/react-dialog": "^1.1.15",
     "@radix-ui/react-dropdown-menu": "^2.1.15",

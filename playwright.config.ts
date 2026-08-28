@@ -87,7 +87,7 @@ export default defineConfig({
         // far as the server can tell, is exactly what the limit is for.
         AUTH_RATE_LIMIT: 'off',
         MAIL_SPOOL,
-        ASSET_DIR,
+        DECK_DIR: ASSET_DIR,
       },
     },
   ],

@@ -87,7 +87,7 @@ export function createAssetStore({ db, directory }: AssetStoreOptions): AssetSto
   const root = resolve(directory);
 
   const pathFor = (asset: Pick<AssetRow, 'id' | 'deckId'>): string =>
-    join(root, asset.deckId, asset.id);
+    join(root, asset.deckId, 'assets', asset.id);
 
   return {
     async put({ deckId, userId, data }) {
@@ -107,7 +107,7 @@ export function createAssetStore({ db, directory }: AssetStoreOptions): AssetSto
         createdAt: Date.now(),
       };
 
-      mkdirSync(join(root, deckId), { recursive: true });
+      mkdirSync(join(root, deckId, 'assets'), { recursive: true });
       await writeFile(pathFor(asset), processed.data);
       db.prepare(
         'INSERT INTO assets (id, deck_id, mime, bytes, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?)',

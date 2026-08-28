@@ -11,10 +11,9 @@
   },
   "dependencies": {
     "@openslides/core": "workspace:*",
-    "@openslides/schema": "workspace:*",
+    "@openslides/document": "workspace:*",
     "y-indexeddb": "^9.0.12",
     "yjs": "^13.6.27",
-    "@openslides/richtext": "workspace:*",
     "@hocuspocus/provider": "^4.6.0",
     "y-protocols": "^1.0.6"
   },

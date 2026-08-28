@@ -1,5 +1,3 @@
-import type { Deck } from '@openslides/schema';
-
 /**
  * The presentation-engine port.
  *
@@ -7,8 +5,8 @@ import type { Deck } from '@openslides/schema';
  * it, never depends on its DOM lifecycle, and never fights its transform stack.
  * The engine is handed generated markup and given full control of its container.
  */
-export interface PresentationEngine {
-  mount(container: HTMLElement, deck: Deck, options?: PresentOptions): Promise<PresentationHandle>;
+export interface PresentationEngine<TDocument = unknown> {
+  mount(container: HTMLElement, deck: TDocument, options?: PresentOptions): Promise<PresentationHandle<TDocument>>;
 }
 
 export interface PresentOptions {
@@ -35,13 +33,13 @@ export interface PresentationState {
 
 export type PresentationEvent = 'ready' | 'slidechange';
 
-export interface PresentationHandle {
+export interface PresentationHandle<TDocument = unknown> {
   goTo(slideIndex: number, fragmentIndex?: number): void;
   next(): void;
   prev(): void;
   getState(): PresentationState;
   /** Re-render after the document changed, preserving the current position. */
-  sync(deck: Deck): void;
+  sync(deck: TDocument): void;
   on(event: PresentationEvent, listener: (state: PresentationState) => void): () => void;
   destroy(): void;
 }

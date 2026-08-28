@@ -1,4 +1,4 @@
-import type { DeckStore } from '@openslides/core';
+import type { CollaborativeDeck } from '@openslides/store-yjs';
 import { CloudOff, Eye, MonitorPlay, Share2 } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { api, type DeckRole } from '../api.ts';
@@ -31,7 +31,7 @@ export function presentHref(deckId: string, slideIndex: number): string {
 }
 
 export interface EditorHeaderProps {
-  store: DeckStore;
+  store: CollaborativeDeck;
   deckId: string;
   role: DeckRole;
   /** The slide the editor has open, so Present starts there. */
@@ -49,12 +49,14 @@ export function EditorHeader({
   offline = false,
   account,
 }: EditorHeaderProps) {
-  const deck = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  const deck = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
   const [sharing, setSharing] = useState(false);
   const readOnly = role === 'viewer';
   const slideIndex = Math.max(
     0,
-    deck.slides.findIndex((slide) => slide.id === currentSlideId),
+    store.slides.toArray().findIndex(
+      (slide) => 'getAttribute' in slide && slide.getAttribute('data-os-slide-id') === currentSlideId,
+    ),
   );
 
   return (
@@ -64,10 +66,10 @@ export function EditorHeader({
       </a>
 
       <DeckTitle
-        title={deck.meta.title}
+        title={deck.title}
         readOnly={readOnly}
         onRename={(title) => {
-          store.apply([{ kind: 'meta.patch', patch: { title } }]);
+          store.transact(() => store.meta.set('title', title), { coalesceKey: 'title' });
           // The library lists the server's copy of the name, so it has to hear
           // about this too — but not on every keystroke.
           queueRename(deckId, title);
